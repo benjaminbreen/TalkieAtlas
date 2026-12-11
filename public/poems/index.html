@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><script src="../theme.js"></script>
+<title>Found poems · Talkie Persona Library</title>
+<meta name="description" content="Found poems assembled, word for word, from sentences written by Talkie, a language model trained only on text from before 1931.">
+<meta name="theme-color" content="#ffffff">
+<link rel="canonical" href="https://talkieneurons.vercel.app/poems/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Talkie Persona Library">
+<meta property="og:title" content="Found poems · Talkie Persona Library">
+<meta property="og:description" content="Found poems assembled, word for word, from sentences written by a language model trained only on text from before 1931.">
+<meta property="og:url" content="https://talkieneurons.vercel.app/poems/">
+<meta name="author" content="Benjamin Breen">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png" sizes="180x180">
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../typography.css">
+<link rel="stylesheet" href="../footer.css">
+<link rel="stylesheet" href="../theme.css">
+<style>
+.poem-page{max-width:760px;margin:0 auto;padding:64px 0 80px}
+.poem-page h1{margin-bottom:16px}
+.poem-page .lede{font-size:18px;line-height:1.6;color:var(--muted);max-width:60ch;margin:0 0 32px}
+.poem-form{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.poem-form input[type=text]{flex:1 1 260px;min-width:0;border:1px solid #dedee2;border-radius:12px;padding:12px 16px;font-size:16px;background:var(--paper);color:var(--ink)}
+.poem-form .pill{cursor:pointer}
+.poem-form .segmented{margin-left:auto}
+.poem{margin:48px 0 0;padding:44px 48px;border-radius:24px;background:var(--panel);min-height:220px;font-family:"Libre Caslon Text",Georgia,serif}
+.poem h2{font:400 30px/1.2 "Libre Caslon Text",Georgia,serif;letter-spacing:-.01em;margin:0 0 28px}
+.stanza{margin:0 0 1.4em}
+.line{display:block;width:100%;text-align:left;background:none;border:0;padding:1px 0;font:17px/1.65 "Libre Caslon Text",Georgia,serif;color:var(--ink);cursor:pointer}
+.seg{display:block;padding-left:calc(var(--step) * 1.8em + 2em);text-indent:-2em}
+.line:hover{text-decoration:underline;text-decoration-color:var(--orange);text-underline-offset:5px}
+.line[aria-expanded=true]{color:var(--orange)}
+.source{display:block;margin:4px 0 12px;padding:10px 14px;border-left:3px solid var(--orange);font:13px/1.5 var(--ui-font);color:var(--muted)}
+.source a{color:var(--ink)}
+.poem-status{font:14px var(--ui-font);color:var(--muted)}
+.poem-tools{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;margin-top:18px;font-size:13px;color:var(--muted)}
+.poem-tools button:not(.pill){background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:4px}
+.poem-tools .pill{padding:9px 18px}
+.poem-tools kbd{font:11px var(--ui-font);border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:var(--muted)}
+#tool-status{color:var(--orange);transition:opacity .4s}
+#tool-status:empty{opacity:0}
+.topics{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0 0;font-size:13px;color:var(--muted)}
+.topics button{border:1px solid var(--line);background:none;border-radius:20px;padding:5px 13px;font-size:13px;color:var(--muted);transition:color .15s,border-color .15s}
+.topics button:hover{color:var(--ink);border-color:var(--muted)}
+.poem-label{font:13px var(--ui-font);color:var(--muted);margin:0 0 22px}
+.line{animation:rise .6s ease both;animation-delay:calc(var(--n) * 90ms)}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.line{animation:none}}
+.poem-notes{margin-top:56px;font-size:14px;line-height:1.7;color:var(--muted);max-width:62ch}
+.poem-notes h3{color:var(--ink);font-size:16px;margin:0 0 8px}
+@media(max-width:650px){.key-hint{display:none}.poem-page .lede{font-size:16px;margin-bottom:24px}.poem-form .pill{padding:10px 18px}.poem-form .segmented button{padding:7px 10px}.topics{flex-wrap:nowrap;overflow-x:auto;margin:14px -18px 0;padding:0 18px 4px;scrollbar-width:none}.topics::-webkit-scrollbar{display:none}.topics button{flex:none}.poem{margin-top:28px}.poem-page{padding:32px 0 60px}.poem{padding:28px 22px}.poem h2{font-size:25px}.line{font-size:16px}.poem-form .segmented{margin-left:0}}
+</style>
+<script src="../branding.js" defer></script>
+<script src="../analytics.js" defer></script>
+</head>
+<body>
+<header><a href="../#top" class="brand"><span class="brand-robots" aria-hidden="true"><img class="brand-robot is-visible" src="../icons/17-10423-down.svg" alt="" width="32" height="38"><img class="brand-robot" src="../icons/38-1287-up.svg" alt="" width="32" height="38"></span><span>Talkie Persona Library</span></a><nav aria-label="Sections"><a href="../#atlas">Atlas</a><a href="../#library">Library</a><a href="../mirror/">Mirror</a><a href="../when-where/">When &amp; where</a><a href="./" aria-current="page">Poems</a><a href="../about/">About</a></nav></header>
+<main>
+<div class="poem-page">
+  <h1>Found poems</h1>
+  <p class="lede">Every line here was written by Talkie 1930, a language model trained only on English text from before 1931: in answers to questions about humans and machines, and in this library’s replies with its neurons pushed. The lines are drawn at random from those a modern model judged good, and nothing is changed. Tap a line to see where it came from.</p>
+  <form class="poem-form" id="poem-form">
+    <input type="text" id="topic" maxlength="100" placeholder="A topic, such as the sea, a kitchen, grief" aria-label="Topic" autocomplete="off">
+    <button class="pill black" type="submit">Write</button>
+    <button class="pill" type="button" id="random">Random</button>
+    <div class="segmented" role="group" aria-label="Form">
+      <button type="button" class="active" data-form="free" aria-pressed="true">Free verse</button>
+      <button type="button" data-form="blank" aria-pressed="false">Blank verse</button>
+    </div>
+  </form>
+  <div class="topics" id="topics"><span>Try</span><button type="button">the sea</button><button type="button">a kitchen</button><button type="button">grief</button><button type="button">electricity</button><button type="button">horses</button><button type="button">the telephone</button><button type="button">night</button><button type="button">London</button></div>
+  <article class="poem" id="poem" aria-live="polite"><p class="poem-status">Loading lines…</p></article>
+  <div class="poem-tools" id="tools" hidden><button type="button" class="pill black" id="another">Another poem</button><button type="button" id="share" hidden>Share</button><button type="button" id="copy-text">Copy text</button><button type="button" id="copy-link">Copy link</button><span class="key-hint">or press <kbd>N</kbd></span><span id="tool-status" role="status"></span></div>
+  <div class="poem-notes">
+    <h3>How this works</h3>
+    <p>The lines come from Talkie 1930’s 4,000 answers in <a href="https://humanitys-first-exam.vercel.app/">Humanity’s First Exam</a> and the 21,668 replies in this library. They were cut into sentences and clauses of 3 to 30 words. A model scored each one for use as a line of poetry, calibrated against a human reader’s blind scores; some 54,000 are still unscored. The fragments that scored 5 or more out of 10 are the pool. A random poem takes lines at random, in random order, from those that scored 6 or more; in blind tests this beat both a model’s arrangement and poems kept to one theme. A poem has at most one line that opens with “I” or “My” and at most one sentence over 16 words. Sentences over ten words are broken into shorter verse lines at commas, conjunctions and prepositions; the words and their order are unchanged. A topic instead draws from the 40 fragments nearest it in meaning, preferring those that scored 6 or more. Blank verse draws on fragments of roughly ten syllables; it is loose, not strict pentameter.</p>
+    <p>Talkie sometimes reproduces verse and phrases from its training texts, so a line can be a quotation it remembered rather than its own invention. GPT-6 Luna also arranged poems in an early version. In two blind rounds the same reader preferred random order (6.5 out of 10 against 4.5, over 22 poems), so the page now leaves the order to chance.</p>
+  </div>
+</div>
+</main>
+<script src="poems.js"></script>
+<!-- site-footer -->
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-personas" aria-label="Three personas from the library">
+      <a class="footer-persona" href="../n/17-10423-down/"><img src="../icons/17-10423-down.svg" alt="" width="128" height="152" loading="lazy" decoding="async"><span>Departed Spirit</span></a>
+      <a class="footer-persona" href="../n/38-1287-up/"><img src="../icons/38-1287-up.svg" alt="" width="128" height="152" loading="lazy" decoding="async"><span>Water-hen</span></a>
+      <a class="footer-persona" href="../n/28-12658-down/"><img src="../icons/28-12658-down.svg" alt="" width="128" height="152" loading="lazy" decoding="async"><span>Mayor of Vanity</span></a>
+    </div>
+    <p class="footer-credit"><span>Made by</span> <a class="footer-author" href="https://benjaminpbreen.com" rel="author">Benjamin Breen</a><a class="footer-badge" href="https://resobscura.substack.com" aria-label="Res Obscura" title="Res Obscura"><img src="../assets/res-obscura.webp" alt="" width="28" height="28" loading="lazy"></a></p>
+    <nav class="footer-nav" aria-label="Footer"><a href="../#atlas">Atlas</a><a href="../#library">Library</a><a href="../mirror/">Mirror</a><a href="../when-where/">When &amp; where</a><a href="./">Poems</a><a href="../about/">About</a><a href="https://github.com/benjaminbreen/TalkieAtlas" target="_blank" rel="noopener">GitHub</a><a href="https://talkie-lm.com/introducing-talkie" target="_blank" rel="noopener">Talkie</a><a href="https://qwen-neurons-site.vercel.app/" target="_blank" rel="noopener">Qwen Persona Library</a></nav>
+    <p class="footer-colophon">Built with GPT-6 in Codex and Claude Opus 5.5. Set in <span data-colophon-type>Source Sans 3</span> and Libre Caslon Text, with eight historical typefaces on hover. Steam men illustrated with Claude and Codex. Inspired by Joshua Fonseca Rivera’s Qwen Persona Library and Sauers’ experiments.</p>
+    <span id="updated" hidden></span>
+  </div>
+</footer>
+<script src="../footer.js" defer></script>
+<!-- /site-footer -->
+</body>
+</html>
