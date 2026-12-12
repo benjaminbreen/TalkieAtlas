@@ -4,8 +4,30 @@ body>header:has(>.theme-toggle)>nav{margin-left:auto}
 .theme-toggle:hover{opacity:1;border-color:currentColor}
 .theme-toggle svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .theme-toggle svg path[d^="M16.5"]{fill:currentColor;stroke:none}
-/* Phones: the six section links never fit beside the brand, so they scroll sideways and the switch stays in view. */
-@media(max-width:650px){body>header>nav{min-width:0;overflow-x:auto;scrollbar-width:none;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 18px),#0000)}body>header>nav::-webkit-scrollbar{display:none}body>header>nav a{white-space:nowrap;flex:none}body>header>.brand{flex:none}.theme-toggle{width:26px;height:26px;margin-left:-8px}.theme-toggle svg{width:15px;height:15px}}
+/* Section nav (templates/nav.html): the links, then Poems as a featured pill. Below 900px the links fold into a menu. */
+:root{--nav-orange:var(--orange,#ff9200);--nav-paper:var(--paper,#fff);--nav-line:var(--line,#e9e9ec);--nav-panel:var(--panel,#f5f5f7);--nav-ink:var(--ink,#191a1b)}
+:root[data-theme="dark"]{--nav-paper:var(--paper,#111113);--nav-line:var(--line,#2c2c30);--nav-panel:var(--panel,#1c1c1f);--nav-ink:var(--ink,#ececee)}
+:root body>header>nav{display:flex;align-items:center;gap:26px;position:relative}
+:root .nav-links{display:flex;gap:26px}
+:root .nav-links a[aria-current]{color:var(--nav-ink)}
+:root body>header>nav>a.nav-poems{display:inline-flex;align-items:center;gap:7px;padding:8px 16px 8px 13px;border-radius:999px;background:var(--nav-orange);color:#1a1205;font:italic 15px/1 "Libre Caslon Text",Georgia,serif;letter-spacing:.01em;box-shadow:0 6px 18px -8px var(--nav-orange);transition:transform .18s ease,box-shadow .18s ease}
+:root body>header>nav>a.nav-poems:hover{transform:translateY(-1px) rotate(-1deg);box-shadow:0 10px 22px -8px var(--nav-orange)}
+:root body>header>nav>a.nav-poems[aria-current]{box-shadow:0 0 0 2px var(--nav-paper),0 0 0 3.5px var(--nav-orange)}
+.nav-poems svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.nav-toggle{display:none}
+@media(max-width:900px){
+:root body>header>nav{gap:8px}
+.nav-toggle{display:grid;place-items:center;flex:none;width:34px;height:34px;padding:0;border:1px solid var(--nav-line);border-radius:50%;background:none;color:inherit}
+.nav-toggle svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+nav.open .nav-toggle{background:var(--nav-panel)}
+:root .nav-links{display:none;position:absolute;top:calc(100% + 14px);right:-40px;flex-direction:column;gap:2px;min-width:210px;padding:8px;background:var(--nav-paper);border:1px solid var(--nav-line);border-radius:16px;box-shadow:0 22px 50px -20px #0005}
+:root nav.open .nav-links{display:flex;animation:nav-drop .16s ease}
+:root body>header .nav-links a{padding:11px 14px;border-radius:10px;font-size:15px;color:var(--nav-ink)}
+:root .nav-links a:hover,:root .nav-links a[aria-current]{background:var(--nav-panel)}
+.theme-toggle{width:30px;height:30px;margin-left:2px}
+}
+@media(max-width:440px){:root body>header>nav>a.nav-poems{padding:7px 12px 7px 10px;font-size:14px}.nav-poems svg{display:none}body>header .brand>span:last-child{font-size:12px}}
+@keyframes nav-drop{from{opacity:0;transform:translateY(-4px)}}
 /* The steam-man illustrations are drawn in dark ink; a thin pale halo keeps their outlines legible. */
 :root[data-theme="dark"] img[src*="icons/"]:not(.footer-badge){filter:drop-shadow(0 0 .6px #e8e4dc) drop-shadow(0 0 .6px #e8e4dc)}
 :root[data-theme="dark"]{color-scheme:dark;--chart-grid:#2c2c31;--chart-ink:#c6c6cc;--chart-mark:#e88d9f}

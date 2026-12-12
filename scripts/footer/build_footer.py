@@ -1,4 +1,4 @@
-"""Refresh shared branding, footer and illustrated persona pool, preserving page content."""
+"""Refresh shared branding, section nav, footer and illustrated persona pool, preserving page content."""
 import json
 import re
 from pathlib import Path
@@ -28,6 +28,24 @@ def build_persona_pool(here):
             personas.append({"name": name, "path": path, "icon": icon})
     (dist / "footer-personas.json").write_text(json.dumps(personas, ensure_ascii=False, indent=2) + "\n")
     return personas
+
+
+def build_nav(dist, template):
+    """Write the one section nav into every page that has one, marking the current section."""
+    count = 0
+    for page in dist.rglob("index.html"):
+        html = page.read_text()
+        if '<nav aria-label="Sections">' not in html:
+            continue
+        parts = page.relative_to(dist).parts
+        prefix = "../" * (len(parts) - 1)
+        nav = template.replace("{{root}}", prefix).strip()
+        if len(parts) == 2 and parts[0] in ("mirror", "when-where", "sprint", "about", "poems"):
+            nav = nav.replace(f'href="{prefix}{parts[0]}/"', f'href="{prefix}{parts[0]}/" aria-current="page"')
+        html = re.sub(r'<nav aria-label="Sections">.*?</nav>', lambda _: nav, html, count=1, flags=re.S)
+        page.write_text(html)
+        count += 1
+    return count
 
 
 def build_footer():
@@ -64,8 +82,9 @@ def build_footer():
         if stylesheet not in html:
             html = html.replace("</head>", stylesheet + "\n</head>")
         page.write_text(html)
+    nav_pages = build_nav(dist, (here / "templates/nav.html").read_text())
     from build_dark import build_dark
-    return {"footer_pages": len(pages), "illustrated_personas": len(personas), **build_dark()}
+    return {"footer_pages": len(pages), "nav_pages": nav_pages, "illustrated_personas": len(personas), **build_dark()}
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const esc = t => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-let fragments = [], form = 'free', current = null, lastTopic = '';
+let fragments = [], form = 'free', current = null, lastTopic = '', breath = 8;
 
 const metrical = f => f.y ? f.y >= 8 && f.y <= 13 : f.t.split(' ').length >= 6 && f.t.split(' ').length <= 10;
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -13,12 +13,32 @@ const firstPerson = t => /^(I|I’m|I'm|I’ve|I've|I’ll|I'll|I’d|I'd|My|Me|
 const SHAPES = {free: [[4, 4], [4, 3], [3, 3, 3]], blank: [[5, 5], [4, 6]]};
 
 const length = t => t.split(' ').length;
+const syllables = w => { w = w.toLowerCase().replace(/[^a-z]/g, ''); return w ? Math.max(1, (w.replace(/e$/, '').match(/[aeiouy]+/g) || []).length) : 0; };
+const syl = t => t.split(' ').reduce((a, w) => a + syllables(w), 0);
+
+// A word of five letters or more used twice far apart in one long sentence ("optical apparatus … photographic
+// apparatus") reads as clunky prose; close repeats ("tumbling, tumbling", "the weight of its weight") stay.
+const STOP = new Set('there their which would should could about other these those where every being after before never shall might under while still great things'.split(' '));
+const stems = t => words(t).map(w => w.length >= 5 && !STOP.has(w) ? w.replace(/([^s])s$/, '$1') : '');
+function clunky(t) {
+  const s = stems(t), last = {};
+  if (s.length <= 10) return false;
+  // A repeated -ing word is usually a refrain ("roaring … roaring").
+  return s.some((x, i) => { const far = x && !x.endsWith('ing') && i - (last[x] ?? i) > 3; if (x) last[x] = i; return far; });
+}
+const echoes = (a, b) => { const s = new Set(stems(a).filter(Boolean)); return stems(b).some(x => s.has(x)); };
 
 // Two blind rounds of themed poems (k-means on the embeddings) scored below plain random draws (round six).
-function arrange(candidates) {
+// Each poem gets a breath, a typical line length in syllables: long sentences are broken to it, and at most two
+// lines fall well short of it. The breath varies from poem to poem so poems do not all share one pattern.
+function arrange(candidates, first) {
   const shape = shuffle(SHAPES[form])[0], lines = [];
-  for (const f of shuffle(candidates)) {
+  breath = form === 'blank' ? 10 : 6 + Math.floor(Math.random() * 5);
+  let short = 0;
+  for (const f of (first ? [first] : []).concat(shuffle(candidates))) {
     if (lines.length >= shape.reduce((a, b) => a + b)) break;
+    if (f !== first && (clunky(f.t) || lines.length && echoes(lines[lines.length - 1].t, f.t))) continue;
+    if (syl(f.t) < breath - 3 && f !== first && short++ >= 2) continue;
     if (firstPerson(f.t) && lines.some(l => firstPerson(l.t))) continue;
     if (length(f.t) > 16 && lines.some(l => length(l.t) > 16) || length(f.t) > 10 && lines.filter(l => length(l.t) > 10).length >= 3) continue;
     if (!lines.some(l => bare(l.t).includes(bare(f.t)) || bare(f.t).includes(bare(l.t)))) lines.push(f);
@@ -29,13 +49,14 @@ function arrange(candidates) {
 
 const BREAK_BEFORE = new Set('and but or nor yet so where when while which who whose that as if though till until because like whether than'.split(' '));
 const PREP = new Set('in on at to from with by of over under into through upon across toward towards beneath among between above below behind beyond along'.split(' '));
-const WEAK = new Set('a an the of to in on at by for with from and or but my his her its their our your this that these those is are was were be been very not no did do does had has have will would shall should can could may might must one any some every each'.split(' '));
+const WEAK = new Set('a an the of to in on at by for with from and or but my his her its their our your this that these those is are was were be been very not no did do does had has have will would shall should can could may might must one any some every each same such own other'.split(' '));
 
-// Break a long fragment into verse lines of about six words, preferring breaks after punctuation, then before a
+// Break a long fragment into verse lines near the poem's breath, preferring breaks after punctuation, then before a
 // conjunction, then before a preposition, and never after an article or a preposition.
 function lineate(t) {
-  const w = t.split(' '), n = w.length;
-  if (n <= 10) return [t];
+  const w = t.split(' '), n = w.length, at = [0];
+  for (const x of w) at.push(at[at.length - 1] + syllables(x));
+  if (n <= 5 || at[n] <= breath * 1.6) return [t];
   const cost = j => {
     if (j === n) return 0;
     const prev = w[j - 1], next = w[j].toLowerCase().replace(/[^a-z]/g, '');
@@ -46,8 +67,8 @@ function lineate(t) {
   const best = [0], from = [0];
   for (let j = 1; j <= n; j++) {
     best[j] = Infinity;
-    for (let i = Math.max(0, j - 9); i <= j - 2; i++) {
-      const c = best[i] + (j - i - 6) ** 2 * 0.3 + cost(j) + 1;
+    for (let i = Math.max(0, j - 10); i <= j - 2; i++) {
+      const c = best[i] + (at[j] - at[i] - breath) ** 2 * 0.2 + cost(j) + 1;
       if (c < best[j]) { best[j] = c; from[j] = i; }
     }
   }
@@ -56,7 +77,8 @@ function lineate(t) {
   return out;
 }
 
-const pool = () => fragments.filter(f => f.s >= 6 && (form === 'free' || metrical(f)));
+// A 5 of eight words or more is expected to read as well as the shortest 6s (human scores, rounds 3, 4 and 8).
+const pool = () => fragments.filter(f => (f.s >= 6 || f.s >= 5 && length(f.t) >= 8) && (form === 'free' || metrical(f)));
 
 // Without the API, a topic matches on shared words and tags.
 function byWords(topic) {
@@ -73,7 +95,7 @@ function render(stanzas, note = '', label = '') {
     + (note ? `<p class="poem-status">${note}</p>` : '');
   $('tools').hidden = false;
   $('tool-status').textContent = '';
-  history.replaceState(null, '', '#' + new URLSearchParams({p: stanzas.map(s => s.join(',')).join(';'), f: form}));
+  history.replaceState(null, '', '#' + new URLSearchParams({p: stanzas.map(s => s.join(',')).join(';'), f: form, b: breath}));
 }
 
 async function write(topic) {
@@ -85,7 +107,9 @@ async function write(topic) {
     const res = await fetch('/api/nearest', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({topic})});
     if (!res.ok) throw Error(res.status);
     const near = (await res.json()).ids.map(id => fragments[id]).filter(f => f && (form === 'free' || metrical(f)));
-    render(arrange(near.filter(f => f.s >= 6).concat(near.filter(f => f.s < 6)).slice(0, 40)), '', `On ${topic}`);
+    // The nearest good line opens the poem so it is plainly about the topic; the rest come from the closest 24.
+    const first = near.slice(0, 12).find(f => f.s >= 6) || near[0];
+    render(arrange(near.slice(0, 24).filter(f => f !== first), first), '', `On ${topic}`);
   } catch { render(arrange(byWords(topic)), 'Matched on words only: the topic search is unavailable.', `On ${topic}`); }
 }
 
@@ -138,6 +162,7 @@ fetch('fragments.json').then(r => r.json()).then(data => {
   const shared = new URLSearchParams(location.hash.slice(1));
   const stanzas = (shared.get('p') || '').split(';').map(s => s.split(',').filter(Boolean).map(Number).filter(id => fragments[id])).filter(s => s.length);
   if (shared.get('f') === 'blank') document.querySelector('[data-form="blank"]').click();
+  breath = +shared.get('b') || 8;
   if (stanzas.length) render(stanzas);
   else write('');
 }).catch(() => { $('poem').innerHTML = '<p class="poem-status">The lines could not be loaded.</p>'; });

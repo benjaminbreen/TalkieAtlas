@@ -29,8 +29,18 @@
   apply();
   system.addEventListener("change", apply);
   addEventListener("storage", e => { if (e.key === KEY) apply(); });
+  // On narrow screens the section links fold into a menu (templates/nav.html, theme.css).
+  function menu(nav) {
+    const button = nav.querySelector(".nav-toggle");
+    if (!button) return;
+    const set = open => { nav.classList.toggle("open", open); button.setAttribute("aria-expanded", open); };
+    button.addEventListener("click", () => set(!nav.classList.contains("open")));
+    document.addEventListener("click", e => { if (!nav.contains(e.target)) set(false); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape") set(false); });
+  }
   function mount() {
     const nav = document.querySelector("body > header nav");
+    if (nav) menu(nav);
     if (!nav || nav.parentElement.querySelector(".theme-toggle")) return sync();
     const button = document.createElement("button");
     button.type = "button";
