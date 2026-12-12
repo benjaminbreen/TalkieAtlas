@@ -38,6 +38,7 @@ function arrange(candidates, first) {
   for (const f of (first ? [first] : []).concat(shuffle(candidates))) {
     if (lines.length >= shape.reduce((a, b) => a + b)) break;
     if (f !== first && (clunky(f.t) || lines.length && echoes(lines[lines.length - 1].t, f.t))) continue;
+    if (f !== first && stems(f.t).some(s => s && lines.filter(l => stems(l.t).includes(s)).length >= 2)) continue;
     if (syl(f.t) < breath - 3 && f !== first && short++ >= 2) continue;
     if (firstPerson(f.t) && lines.some(l => firstPerson(l.t))) continue;
     if (length(f.t) > 16 && lines.some(l => length(l.t) > 16) || length(f.t) > 10 && lines.filter(l => length(l.t) > 10).length >= 3) continue;
@@ -91,7 +92,7 @@ function render(stanzas, note = '', label = '') {
   current = stanzas;
   let n = 0;
   $('poem').innerHTML = (label ? `<p class="poem-label">${esc(label)}</p>` : '') + stanzas.map(s => `<div class="stanza">${s.map(id => fragments[id]
-    ? `<button type="button" class="line" style="--n:${n++}" data-id="${id}" aria-expanded="false">${lineate(fragments[id].t).map((p, i) => `<span class="seg" style="--step:${Math.min(i, 2)}">${esc(p)}</span>`).join('')}</button>` : '').join('')}</div>`).join('')
+    ? `<button type="button" class="line" style="--n:${n++}" data-id="${id}" aria-expanded="false">${lineate(fragments[id].t).map((p, i) => `<span class="seg" style="--step:${Math.min(i, 1)}">${esc(p)}</span>`).join('')}</button>` : '').join('')}</div>`).join('')
     + (note ? `<p class="poem-status">${note}</p>` : '');
   $('tools').hidden = false;
   $('tool-status').textContent = '';
