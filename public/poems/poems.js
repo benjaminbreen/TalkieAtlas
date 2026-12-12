@@ -31,18 +31,41 @@ const echoes = (a, b) => { const s = new Set(stems(a).filter(Boolean)); return s
 // Two blind rounds of themed poems (k-means on the embeddings) scored below plain random draws (round six).
 // Each poem gets a breath, a typical line length in syllables: long sentences are broken to it, and at most two
 // lines fall well short of it. The breath varies from poem to poem so poems do not all share one pattern.
+// Linking words announce an argument that a found poem does not have: one per poem, never the opening line.
+const linking = t => /^(?:(?:and|but|or)\s+)?(?:thus|hence|therefore|lastly|finally|accordingly|consequently|moreover|furthermore|besides|secondly|thirdly|firstly|however|nevertheless|nonetheless|in short|in conclusion|for instance|for example)\b/i.test(t);
+const ends = t => /[.!?][”"’')]*$/.test(t);
+// Two lines sharing a third of their longer words, or two from one reply, read as one thought said twice.
+const nearCopy = (a, b) => {
+  if (a.l === b.l) return true;
+  const x = new Set(stems(a.t).filter(Boolean)), y = new Set(stems(b.t).filter(Boolean));
+  const shared = [...x].filter(w => y.has(w)).length;
+  return shared && shared / new Set([...x, ...y]).size >= 1 / 3;
+};
+
 function arrange(candidates, first) {
-  const shape = shuffle(SHAPES[form])[0], lines = [];
+  const shape = shuffle(SHAPES[form])[0], lines = [], size = shape.reduce((a, b) => a + b);
   breath = form === 'blank' ? 10 : 6 + Math.floor(Math.random() * 5);
-  let short = 0;
-  for (const f of (first ? [first] : []).concat(shuffle(candidates))) {
-    if (lines.length >= shape.reduce((a, b) => a + b)) break;
-    if (f !== first && (clunky(f.t) || lines.length && echoes(lines[lines.length - 1].t, f.t))) continue;
-    if (f !== first && stems(f.t).some(s => s && lines.filter(l => stems(l.t).includes(s)).length >= 2)) continue;
-    if (syl(f.t) < breath - 3 && f !== first && short++ >= 2) continue;
-    if (firstPerson(f.t) && lines.some(l => firstPerson(l.t))) continue;
-    if (length(f.t) > 16 && lines.some(l => length(l.t) > 16) || length(f.t) > 10 && lines.filter(l => length(l.t) > 10).length >= 3) continue;
-    if (!lines.some(l => bare(l.t).includes(bare(f.t)) || bare(f.t).includes(bare(l.t)))) lines.push(f);
+  const fits = (f, lines) => {
+    if (clunky(f.t) || lines.length && echoes(lines[lines.length - 1].t, f.t)) return false;
+    if (syl(f.t) < breath - 3 && lines.filter(l => syl(l.t) < breath - 3).length >= 2) return false;
+    if (linking(f.t) && (!lines.length || lines.some(l => linking(l.t)))) return false;
+    if (stems(f.t).some(s => s && lines.filter(l => stems(l.t).includes(s)).length >= 2)) return false;
+    if (firstPerson(f.t) && lines.some(l => firstPerson(l.t))) return false;
+    if (length(f.t) > 16 && lines.some(l => length(l.t) > 16) || length(f.t) > 10 && lines.filter(l => length(l.t) > 10).length >= 3) return false;
+    return !lines.some(l => nearCopy(l, f) || bare(l.t).includes(bare(f.t)) || bare(f.t).includes(bare(l.t)));
+  };
+  const pool = shuffle(candidates);
+  if (first) lines.push(first);
+  for (const f of pool) if (lines.length < size && fits(f, lines)) lines.push(f);
+  // End on a finished sentence: move one there, or swap in an unused one.
+  const last = lines.length - 1;
+  if (last > 0 && !ends(lines[last].t)) {
+    const i = lines.findIndex((l, i) => i > 0 && i < last && ends(l.t) && !echoes(lines[last].t, l.t));
+    if (i >= 0) lines.push(lines.splice(i, 1)[0]);
+    else {
+      const f = pool.find(f => !lines.includes(f) && ends(f.t) && fits(f, lines.slice(0, -1)));
+      if (f) lines[last] = f;
+    }
   }
   let k = 0;
   return shape.map(n => lines.slice(k, k += n).map(f => f.id)).filter(s => s.length);
@@ -109,7 +132,7 @@ async function write(topic) {
     if (!res.ok) throw Error(res.status);
     const near = (await res.json()).ids.map(id => fragments[id]).filter(f => f && (form === 'free' || metrical(f)));
     // The nearest good line opens the poem so it is plainly about the topic; the rest come from the closest 24.
-    const first = near.slice(0, 12).find(f => f.s >= 6) || near[0];
+    const first = near.slice(0, 12).find(f => f.s >= 6 && !linking(f.t)) || near[0];
     render(arrange(near.slice(0, 24).filter(f => f !== first), first), '', `On ${topic}`);
   } catch { render(arrange(byWords(topic)), 'Matched on words only: the topic search is unavailable.', `On ${topic}`); }
 }
