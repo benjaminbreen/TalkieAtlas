@@ -38,7 +38,7 @@
   }
 
   const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
-  const SMALL = new Set('a an the of and or in on at to by for with from as but nor'.split(' '));
+  const SMALL = new Set('a an the of and or in on at to by for with from as but nor into onto upon'.split(' '));
   const titleCase = p => p.split(' ').map((w, i, a) => i && i < a.length - 1 && SMALL.has(w.toLowerCase()) ? w.toLowerCase() : w[0].toUpperCase() + w.slice(1)).join(' ');
 
   // A found poem takes its title from a phrase inside it, never from the opening line it would only repeat. The
