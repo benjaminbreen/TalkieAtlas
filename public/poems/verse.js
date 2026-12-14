@@ -51,9 +51,28 @@
   }
   const title = lines => { const s = source(lines); return s ? titleCase(s.phrase) : 'Untitled'; };
 
-  // Rhymed poems are named by their stanzas: 4, 4, 4, 2 lines is a sonnet.
-  const kind = (stanzas, form) => form !== 'rhymed' ? '' : stanzas.map(s => s.length).join() === '4,4,4,2' ? 'Sonnet'
-    : stanzas.every(s => s.length === 2) ? 'Couplets' : 'Ballad';
+  // In a rhymed poem a fragment over 13 syllables breaks in two at the comma nearest its middle that leaves lines of 5 to
+  // 13, so a rhyme can fall at the comma (f.q: the commas, with their rhymes). Other forms keep fragments whole.
+  function halves(f, form) {
+    if (form !== 'rhymed' || !f.q || (f.y || syl(f.t)) <= 13) return null;
+    const tok = f.t.split(' ');
+    let best = null;
+    for (const [i, ...rhyme] of f.q) {
+      const a = tok.slice(0, i + 1).join(' '), b = tok.slice(i + 1).join(' '), d = Math.abs(syl(a) - syl(b));
+      if ([a, b].every(p => syl(p) >= 5 && syl(p) <= 13) && (!best || d < best.d)) best = {d, parts: [a, b], rhyme};
+    }
+    return best;
+  }
+  // A fragment's verse lines, each broken again only where it is wider than maxChars.
+  const rows = (f, form, breath, maxChars) => (halves(f, form)?.parts || [f.t])
+    .flatMap(p => lineate(p, breath, maxChars).map((seg, i) => ({seg, indent: i > 0})));
+
+  // Rhymed poems are named by their stanzas (of fragments): 4, 4, 4, 2 verse lines is a sonnet.
+  function kind(stanzas, form) {
+    if (form !== 'rhymed') return '';
+    const n = stanzas.map(s => s.reduce((k, f) => k + (halves(f, form) ? 2 : 1), 0));
+    return n.join() === '4,4,4,2' ? 'Sonnet' : n.every(k => k === 2) ? 'Couplets' : 'Ballad';
+  }
 
   // Share codes: base-36 ids, '.' between lines and '-' between stanzas, then '~', the form and the breath.
   const encode = (stanzas, form, breath) => stanzas.map(s => s.map(id => id.toString(36)).join('.')).join('-') + '~' + form[0] + breath.toString(36);
@@ -64,7 +83,7 @@
     return stanzas.length ? {stanzas, form: {f: 'free', b: 'blank', r: 'rhymed'}[m[2]], breath: parseInt(m[3], 36)} : null;
   }
 
-  const api = {syllables, syl, lineate, title, source, kind, encode, decode, hash};
+  const api = {syllables, syl, lineate, halves, rows, title, source, kind, encode, decode, hash};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Verse = api;
 })(this);

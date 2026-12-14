@@ -13,7 +13,7 @@ const firstPerson = t => /^(I|I’m|I'm|I’ve|I've|I’ll|I'll|I’d|I'd|My|Me|
 const SHAPES = {free: [[4, 4], [4, 3], [3, 3, 3]], blank: [[5, 5], [4, 6]]};
 
 const length = t => t.split(' ').length;
-const {syl, lineate} = Verse;
+const {syl} = Verse;
 
 // A word of five letters or more used twice far apart in one long sentence ("optical apparatus … photographic
 // apparatus") reads as clunky prose; close repeats ("tumbling, tumbling", "the weight of its weight") stay.
@@ -71,40 +71,65 @@ function arrange(candidates, first) {
   return shape.map(n => lines.slice(k, k += n).map(f => f.id)).filter(s => s.length);
 }
 
-// Rhyme schemes, a letter a line (x need not rhyme), with the syllables a line may have; each fragment is one verse line.
+// Rhyme schemes, a letter a line (x need not rhyme), with the syllables a line may have.
 const SCHEMES = [['ABAB CDCD EFEF GG', 8, 13], ['ABAB CDCD EFEF GG', 8, 13], ['xAxA xBxB xCxC', 5, 11], ['AA BB CC DD', 6, 12]];
-// Last words rhyme from their last stressed vowel on (f.r, from the CMU dictionary), with different consonants before it:
+// Last words rhyme from their last stressed vowel on (r, from the CMU dictionary), with different consonants before it:
 // night and light, not light and daylight.
 const rhymes = (a, b) => a.r[0] === b.r[0] && a.r[1] !== b.r[1] && a.r[2] !== b.r[2];
 
-// Lines nearest the topic are tried first, so a rhyme partner comes from further off only when the near ones have none.
+// A fragment fills one line, or two lines of one stanza when it is long and breaks at a comma (Verse.halves): then it
+// rhymes at the comma and at its end, and may even rhyme with itself. Lines nearest the topic are tried first, so a
+// rhyme partner comes from further off only when the near ones have none.
 function rhymed(near, rest = []) {
   breath = 13;
   for (const [scheme, lo, hi] of shuffle(SCHEMES)) {
-    const ok = f => f.r && (f.s >= 6 || f.s >= 5 && length(f.t) >= 8) && (f.y || syl(f.t)) >= lo && (f.y || syl(f.t)) <= hi && !linking(f.t);
-    const order = [...shuffle(near.slice(0, 40)), ...shuffle(near.slice(40)), ...shuffle(rest)].filter(ok);
+    const units = [];
+    for (const f of [...shuffle(near.slice(0, 40)), ...shuffle(near.slice(40)), ...shuffle(rest)]) {
+      if (!f.r || !(f.s >= 6 || f.s >= 5 && length(f.t) >= 8) || linking(f.t)) continue;
+      const h = Verse.halves(f, 'rhymed'), u = {f};
+      if (h) { if (h.parts.every(p => syl(p) >= lo && syl(p) <= hi)) u.ends = [{r: h.rhyme, u}, {r: f.r, u, end: true}]; }
+      else if ((f.y || syl(f.t)) >= lo && (f.y || syl(f.t)) <= hi) u.ends = [{r: f.r, u, end: true}];
+      if (u.ends) units.push(u);
+    }
     const groups = new Map();
-    for (const f of order) groups.set(f.r[0], [...groups.get(f.r[0]) || [], f]);
-    const slots = scheme.replace(/ /g, ''), closing = slots[slots.length - 1], paired = new Map();
+    for (const e of units.flatMap(u => u.ends)) groups.set(e.r[0], [...groups.get(e.r[0]) || [], e]);
+    const answers = (a, b) => a !== b && rhymes(a, b) && (a.u === b.u || !nearCopy(a.u.f, b.u.f));
+    const stanza = scheme.split(' ').flatMap((s, k) => [...s].map(() => k));
+    const slots = scheme.replace(/ /g, ''), n = slots.length, closing = slots[n - 1], paired = new Map();
     // A line opens a rhyme only if some line can answer it; the pair that ends the poem needs an answer that ends a sentence.
-    const answerable = (f, last) => groups.get(f.r[0]).some(g => g !== f && rhymes(f, g) && !nearCopy(f, g) && (!last || ends(g.t)));
+    const answerable = (e, last) => groups.get(e.r[0]).some(g => answers(e, g) && (!last || g.end && ends(g.u.f.t)));
     for (let attempt = 0; attempt < 30; attempt++) {
-      const lines = [], by = {}, used = new Set();
-      for (let i = 0; i < slots.length; i++) {
-        const c = slots[i], partner = by[c];
-        const can = f => !lines.includes(f) && (partner ? rhymes(f, partner) : !used.has(f.r[0]) && (c === 'x'
-          || (c === closing ? answerable(f, true) : paired.get(f) ?? paired.set(f, answerable(f)).get(f)))) && fits(f, lines);
-        const from = partner ? groups.get(partner.r[0]) : order;
-        const f = i === slots.length - 1 && from.find(f => ends(f.t) && can(f)) || from.find(can);
-        if (!f) break;
-        lines.push(f);
-        used.add(f.r[0]);
-        if (c !== 'x') by[c] = f;
+      const lines = [], by = {}, used = new Set(), out = scheme.split(' ').map(() => []);
+      const takes = (e, j) => {
+        const c = slots[j];
+        return by[c] ? answers(e, by[c]) : !used.has(e.r[0]) && (c === 'x'
+          || (c === closing ? answerable(e, true) : paired.get(e) ?? paired.set(e, answerable(e)).get(e)));
+      };
+      const can = (u, i) => {
+        if (lines.includes(u.f) || u.ends.length === 2 && (i + 1 >= n || stanza[i + 1] !== stanza[i])) return false;
+        if (!takes(u.ends[0], i)) return false;
+        // The second half is checked against the first, as if the first were placed.
+        if (u.ends.length === 2) {
+          const c = slots[i], had = by[c];
+          if (c !== 'x' && !had) by[c] = u.ends[0];
+          used.add(u.ends[0].r[0]);
+          const ok = takes(u.ends[1], i + 1);
+          used.delete(u.ends[0].r[0]);
+          if (c !== 'x' && !had) delete by[c];
+          if (!ok) return false;
+        }
+        return fits(u.f, lines);
+      };
+      for (let i = 0; i < n;) {
+        const partner = by[slots[i]];
+        const from = partner ? groups.get(partner.r[0]).filter(e => e === e.u.ends[0]).map(e => e.u) : units;
+        const u = i === n - 1 && from.find(u => ends(u.f.t) && can(u, i)) || from.find(u => can(u, i));
+        if (!u) break;
+        lines.push(u.f);
+        out[stanza[i]].push(u.f.id);
+        for (const e of u.ends) { used.add(e.r[0]); if (slots[i] !== 'x') by[slots[i]] ??= e; i++; }
       }
-      if (lines.length === slots.length) {
-        let k = 0;
-        return scheme.split(' ').map(s => lines.slice(k, k += s.length).map(f => f.id));
-      }
+      if (out.flat().length === lines.length && lines.reduce((k, f) => k + (Verse.halves(f, 'rhymed') ? 2 : 1), 0) === n) return out;
     }
   }
   return arrange(near.length ? near : rest);
@@ -155,10 +180,10 @@ function draw(still = false) {
     const at = from && from.id === +id ? p.indexOf(from.phrase) : -1;
     return at < 0 ? esc(p) : esc(p.slice(0, at)) + `<mark class="title-from">${esc(from.phrase)}</mark>` + esc(p.slice(at + from.phrase.length));
   };
-  const kind = Verse.kind(stanzas, form), label = kind ? kind + (topic ? ' on ' + topic : '') : topic && 'On ' + topic;
+  const kind = Verse.kind(stanzas.map(s => s.map(id => fragments[id])), form), label = kind ? kind + (topic ? ' on ' + topic : '') : topic && 'On ' + topic;
   $('poem').innerHTML = `<div class="poem-head">${label ? `<p class="poem-label">${esc(label)}</p>` : ''}<h2>${esc(poemTitle())}</h2></div>`
     + stanzas.map(s => `<div class="stanza">${s.map(id => fragments[id]
-    ? `<button type="button" class="line" style="--n:${n++}" data-id="${id}" aria-expanded="false">${lineate(fragments[id].t, breath, width).map((p, i) => `<span class="seg" style="--step:${Math.min(i, 1)}">${seg(id, p)}</span>`).join('')}</button>` : '').join('')}</div>`).join('')
+    ? `<button type="button" class="line" style="--n:${n++}" data-id="${id}" aria-expanded="false">${Verse.rows(fragments[id], form, breath, width).map(r => `<span class="seg" style="--step:${+r.indent}">${seg(id, r.seg)}</span>`).join('')}</button>` : '').join('')}</div>`).join('')
     + (note ? `<p class="poem-status">${note}</p>` : '');
 }
 addEventListener('resize', () => { clearTimeout(draw.t); draw.t = setTimeout(() => { if (current && fit() !== draw.width) draw(true); }, 150); });
@@ -252,7 +277,7 @@ function setForm(name) {
 document.querySelectorAll('[data-form]').forEach(b => b.addEventListener('click', () => { setForm(b.dataset.form); another(); }));
 $('copy-link').addEventListener('click', async () => { await navigator.clipboard.writeText(shareUrl()); status('Link copied'); });
 $('copy-text').addEventListener('click', async () => {
-  const text = poemTitle() + '\n\n' + current.stanzas.map(s => s.map(id => lineate(fragments[id].t, breath).map((p, i) => (i ? '    ' : '') + p).join('\n')).join('\n')).join('\n\n')
+  const text = poemTitle() + '\n\n' + current.stanzas.map(s => s.map(id => Verse.rows(fragments[id], form, breath).map(r => (r.indent ? '    ' : '') + r.seg).join('\n')).join('\n')).join('\n\n')
     + `\n\n(Found in Talkie 1930: ${shareUrl()})`;
   await navigator.clipboard.writeText(text);
   status('Text copied');

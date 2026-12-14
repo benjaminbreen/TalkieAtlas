@@ -21,7 +21,7 @@ function layout(poem, size, width, height) {
   const rows = [];
   lines.forEach((stanza, k) => {
     if (k) rows.push(null);
-    for (const f of stanza) Verse.lineate(f.t, poem.breath, Math.floor(width / (size * EM)) - 2).forEach((seg, i) => rows.push({seg, indent: i > 0}));
+    for (const f of stanza) rows.push(...Verse.rows(f, poem.form, poem.breath, Math.floor(width / (size * EM)) - 2));
   });
   const lead = size * 1.45, tall = rows.reduce((a, r) => a + (r ? lead : lead * 0.55), 0);
   return {lines, rows, lead, fits: tall <= height};
@@ -47,7 +47,7 @@ function svg(poem, tall) {
     y += lay.lead;
     body.push(`<text x="${M + (r.indent ? size * 1.3 : 0)}" y="${y.toFixed(1)}">${esc(r.seg)}</text>`);
   }
-  const kind = Verse.kind(poem.stanzas, poem.form);
+  const kind = Verse.kind(poem.stanzas.map(s => s.map(id => fragments[id])), poem.form);
   const label = (kind ? kind.toUpperCase() + ' · ' : '') + 'FOUND IN TALKIE 1930' + (poem.topic ? ' · ON ' + poem.topic.toUpperCase().slice(0, 40) : '');
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 <defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#faf6ee" stop-opacity="0"/><stop offset="1" stop-color="#faf6ee"/></linearGradient>
