@@ -54,7 +54,7 @@ function fits(f, lines) {
 function arrange(candidates, first) {
   const shape = shuffle(SHAPES[form] || SHAPES.free)[0], lines = [], size = shape.reduce((a, b) => a + b);
   breath = form === 'blank' ? 10 : 6 + Math.floor(Math.random() * 5);
-  const pool = shuffle(candidates);
+  const pool = fresh(shuffle(candidates));
   if (first) lines.push(first);
   for (const f of pool) if (lines.length < size && fits(f, lines)) lines.push(f);
   // End on a finished sentence: move one there, or swap in an unused one.
@@ -75,7 +75,19 @@ function arrange(candidates, first) {
 const SCHEMES = [['ABAB CDCD EFEF GG', 8, 13], ['ABAB CDCD EFEF GG', 8, 13], ['xAxA xBxB xCxC', 5, 11], ['AA BB CC DD', 6, 12]];
 // Last words rhyme from their last stressed vowel on (r, from the CMU dictionary), with different consonants before it:
 // night and light, not light and daylight.
-const rhymes = (a, b) => a.r[0] === b.r[0] && a.r[1] !== b.r[1] && a.r[2] !== b.r[2];
+// A fourth item in r marks a weak rhyme, on a vowel without primary stress (tempo, highway); those are used only when
+// strong ones run out. Ballads also take near rhymes, with consonants of a kind: stone and home, seat and sleep.
+const weak = e => e.r.length > 3;
+const KIN = {M: 'N', NG: 'N', P: 'T', B: 'T', D: 'T', K: 'T', G: 'T', V: 'S', F: 'S', TH: 'S', DH: 'S', Z: 'S', SH: 'S', ZH: 'S', CH: 'S', JH: 'S'};
+const loose = key => key.split(' ').map(p => KIN[p] || p).join(' ');
+
+// Lines already shown this visit go to the back of every queue, so a reader meets them again only when fresh ones run out.
+const seen = new Set((() => { try { return JSON.parse(sessionStorage.getItem('poems-seen')) || []; } catch { return []; } })());
+function remember(ids) {
+  for (const id of ids) { seen.delete(id); seen.add(id); }
+  try { sessionStorage.setItem('poems-seen', JSON.stringify([...seen].slice(-1500))); } catch {}
+}
+const fresh = a => [...a.filter(f => !seen.has(f.id)), ...a.filter(f => seen.has(f.id))];
 
 // A fragment fills one line, or two lines of one stanza when it is long and breaks at a comma (Verse.halves): then it
 // rhymes at the comma and at its end, and may even rhyme with itself. Lines nearest the topic are tried first, so a
@@ -83,26 +95,39 @@ const rhymes = (a, b) => a.r[0] === b.r[0] && a.r[1] !== b.r[1] && a.r[2] !== b.
 function rhymed(near, rest = []) {
   breath = 13;
   for (const [scheme, lo, hi] of shuffle(SCHEMES)) {
-    const units = [];
-    for (const f of [...shuffle(near.slice(0, 40)), ...shuffle(near.slice(40)), ...shuffle(rest)]) {
+    const units = [], key = scheme[0] === 'x' ? e => loose(e.r[0]) : e => e.r[0];
+    for (const [tier, list] of [near.slice(0, 40), near.slice(40), rest].entries()) for (const f of list) {
       if (!f.r || !(f.s >= 6 || f.s >= 5 && length(f.t) >= 8) || linking(f.t)) continue;
-      const h = Verse.halves(f, 'rhymed'), u = {f};
+      const h = Verse.halves(f, 'rhymed'), u = {f, tier};
       if (h) { if (h.parts.every(p => syl(p) >= lo && syl(p) <= hi)) u.ends = [{r: h.rhyme, u}, {r: f.r, u, end: true}]; }
       else if ((f.y || syl(f.t)) >= lo && (f.y || syl(f.t)) <= hi) u.ends = [{r: f.r, u, end: true}];
       if (u.ends) units.push(u);
     }
-    const groups = new Map();
-    for (const e of units.flatMap(u => u.ends)) groups.set(e.r[0], [...groups.get(e.r[0]) || [], e]);
-    const answers = (a, b) => a !== b && rhymes(a, b) && (a.u === b.u || !nearCopy(a.u.f, b.u.f));
+    // Each attempt draws a new order: nearest the topic first, then unseen this visit, then, in sonnets, lines that scan
+    // as iambs (f.i, the share of syllables that fit), with enough chance mixed in that the lean is not a rule.
+    const sonnet = scheme.length > 16, groups = new Map();
+    const reorder = () => {
+      for (const u of units) u.k = u.tier * 100 + (seen.has(u.f.id) ? 10 : 0) + Math.random() * 1.5 - (sonnet ? (u.f.i ?? 0.6) * 2 : 0);
+      units.sort((a, b) => a.k - b.k);
+      groups.clear();
+      for (const e of units.flatMap(u => u.ends)) groups.set(key(e), [...groups.get(key(e)) || [], e]);
+    };
+    reorder();
+    let strong = true;
+    const answers = (a, b) => a !== b && key(a) === key(b) && a.r[1] !== b.r[1] && a.r[2] !== b.r[2]
+      && !(strong && (weak(a) || weak(b))) && (a.u === b.u || !nearCopy(a.u.f, b.u.f));
     const stanza = scheme.split(' ').flatMap((s, k) => [...s].map(() => k));
-    const slots = scheme.replace(/ /g, ''), n = slots.length, closing = slots[n - 1], paired = new Map();
+    const slots = scheme.replace(/ /g, ''), n = slots.length, closing = slots[n - 1], cache = [new Map(), new Map()];
     // A line opens a rhyme only if some line can answer it; the pair that ends the poem needs an answer that ends a sentence.
-    const answerable = (e, last) => groups.get(e.r[0]).some(g => answers(e, g) && (!last || g.end && ends(g.u.f.t)));
+    const answerable = (e, last) => groups.get(key(e)).some(g => answers(e, g) && (!last || g.end && ends(g.u.f.t)));
     for (let attempt = 0; attempt < 30; attempt++) {
+      strong = attempt < 20;
+      if (attempt) reorder();
+      const paired = cache[+strong];
       const lines = [], by = {}, used = new Set(), out = scheme.split(' ').map(() => []);
       const takes = (e, j) => {
         const c = slots[j];
-        return by[c] ? answers(e, by[c]) : !used.has(e.r[0]) && (c === 'x'
+        return by[c] ? answers(e, by[c]) : !used.has(key(e)) && (c === 'x'
           || (c === closing ? answerable(e, true) : paired.get(e) ?? paired.set(e, answerable(e)).get(e)));
       };
       const can = (u, i) => {
@@ -112,9 +137,9 @@ function rhymed(near, rest = []) {
         if (u.ends.length === 2) {
           const c = slots[i], had = by[c];
           if (c !== 'x' && !had) by[c] = u.ends[0];
-          used.add(u.ends[0].r[0]);
+          used.add(key(u.ends[0]));
           const ok = takes(u.ends[1], i + 1);
-          used.delete(u.ends[0].r[0]);
+          used.delete(key(u.ends[0]));
           if (c !== 'x' && !had) delete by[c];
           if (!ok) return false;
         }
@@ -122,12 +147,13 @@ function rhymed(near, rest = []) {
       };
       for (let i = 0; i < n;) {
         const partner = by[slots[i]];
-        const from = partner ? groups.get(partner.r[0]).filter(e => e === e.u.ends[0]).map(e => e.u) : units;
+        // Exact rhymes come before near ones.
+        const from = partner ? groups.get(key(partner)).filter(e => e === e.u.ends[0]).sort((a, b) => (a.r[0] !== partner.r[0]) - (b.r[0] !== partner.r[0])).map(e => e.u) : units;
         const u = i === n - 1 && from.find(u => ends(u.f.t) && can(u, i)) || from.find(u => can(u, i));
         if (!u) break;
         lines.push(u.f);
         out[stanza[i]].push(u.f.id);
-        for (const e of u.ends) { used.add(e.r[0]); if (slots[i] !== 'x') by[slots[i]] ??= e; i++; }
+        for (const e of u.ends) { used.add(key(e)); if (slots[i] !== 'x') by[slots[i]] ??= e; i++; }
       }
       if (out.flat().length === lines.length && lines.reduce((k, f) => k + (Verse.halves(f, 'rhymed') ? 2 : 1), 0) === n) return out;
     }
@@ -160,6 +186,7 @@ const poemTitle = () => Verse.title(current.stanzas.flat().map(id => fragments[i
 
 function render(stanzas, note = '', topic = '') {
   current = {stanzas, topic, note};
+  remember(stanzas.flat());
   draw();
   $('tools').hidden = false;
   $('tool-status').textContent = '';

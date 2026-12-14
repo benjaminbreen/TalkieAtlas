@@ -71,7 +71,7 @@
   function kind(stanzas, form) {
     if (form !== 'rhymed') return '';
     const n = stanzas.map(s => s.reduce((k, f) => k + (halves(f, form) ? 2 : 1), 0));
-    return n.join() === '4,4,4,2' ? 'Sonnet' : n.every(k => k === 2) ? 'Couplets' : 'Ballad';
+    return {'4,4,4,2': 'Sonnet', '2,2,2,2': 'Couplets', '4,4,4': 'Ballad'}[n.join()] || '';
   }
 
   // Share codes: base-36 ids, '.' between lines and '-' between stanzas, then '~', the form and the breath.
