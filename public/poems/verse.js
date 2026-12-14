@@ -51,16 +51,20 @@
   }
   const title = lines => { const s = source(lines); return s ? titleCase(s.phrase) : 'Untitled'; };
 
+  // Rhymed poems are named by their stanzas: 4, 4, 4, 2 lines is a sonnet.
+  const kind = (stanzas, form) => form !== 'rhymed' ? '' : stanzas.map(s => s.length).join() === '4,4,4,2' ? 'Sonnet'
+    : stanzas.every(s => s.length === 2) ? 'Couplets' : 'Ballad';
+
   // Share codes: base-36 ids, '.' between lines and '-' between stanzas, then '~', the form and the breath.
   const encode = (stanzas, form, breath) => stanzas.map(s => s.map(id => id.toString(36)).join('.')).join('-') + '~' + form[0] + breath.toString(36);
   function decode(code) {
-    const m = /^([0-9a-z.\-]+)~([fb])([0-9a-z])$/.exec(code || '');
+    const m = /^([0-9a-z.\-]+)~([fbr])([0-9a-z])$/.exec(code || '');
     if (!m) return null;
     const stanzas = m[1].split('-').map(s => s.split('.').filter(Boolean).map(x => parseInt(x, 36))).filter(s => s.length && s.every(Number.isFinite));
-    return stanzas.length ? {stanzas, form: m[2] === 'b' ? 'blank' : 'free', breath: parseInt(m[3], 36)} : null;
+    return stanzas.length ? {stanzas, form: {f: 'free', b: 'blank', r: 'rhymed'}[m[2]], breath: parseInt(m[3], 36)} : null;
   }
 
-  const api = {syllables, syl, lineate, title, source, encode, decode, hash};
+  const api = {syllables, syl, lineate, title, source, kind, encode, decode, hash};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Verse = api;
 })(this);

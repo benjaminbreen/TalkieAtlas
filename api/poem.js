@@ -28,7 +28,7 @@ module.exports = function handler(req, res) {
   res.end(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)} · a found poem by Talkie 1930</title>
+<title>${esc(title)} · ${{Sonnet: 'a found sonnet', Ballad: 'a found ballad', Couplets: 'found couplets'}[Verse.kind(poem.stanzas, poem.form)] || 'a found poem'} by Talkie 1930</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${site}/poem/${code}/${on}">
 <meta property="og:type" content="article">

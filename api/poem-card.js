@@ -47,7 +47,8 @@ function svg(poem, tall) {
     y += lay.lead;
     body.push(`<text x="${M + (r.indent ? size * 1.3 : 0)}" y="${y.toFixed(1)}">${esc(r.seg)}</text>`);
   }
-  const label = 'FOUND IN TALKIE 1930' + (poem.topic ? ' · ON ' + poem.topic.toUpperCase().slice(0, 40) : '');
+  const kind = Verse.kind(poem.stanzas, poem.form);
+  const label = (kind ? kind.toUpperCase() + ' · ' : '') + 'FOUND IN TALKIE 1930' + (poem.topic ? ' · ON ' + poem.topic.toUpperCase().slice(0, 40) : '');
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 <defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#faf6ee" stop-opacity="0"/><stop offset="1" stop-color="#faf6ee"/></linearGradient>
 </defs>

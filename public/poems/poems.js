@@ -41,18 +41,19 @@ const nearCopy = (a, b) => {
   return shared && shared / new Set([...x, ...y]).size >= 1 / 3;
 };
 
+function fits(f, lines) {
+  if (clunky(f.t) || lines.length && echoes(lines[lines.length - 1].t, f.t)) return false;
+  if (form !== 'rhymed' && syl(f.t) < breath - 3 && lines.filter(l => syl(l.t) < breath - 3).length >= 2) return false;
+  if (linking(f.t) && (!lines.length || lines.some(l => linking(l.t)))) return false;
+  if (stems(f.t).some(s => s && lines.filter(l => stems(l.t).includes(s)).length >= 2)) return false;
+  if (firstPerson(f.t) && lines.some(l => firstPerson(l.t))) return false;
+  if (length(f.t) > 16 && lines.some(l => length(l.t) > 16) || length(f.t) > 10 && lines.filter(l => length(l.t) > 10).length >= 3) return false;
+  return !lines.some(l => nearCopy(l, f) || bare(l.t).includes(bare(f.t)) || bare(f.t).includes(bare(l.t)));
+}
+
 function arrange(candidates, first) {
-  const shape = shuffle(SHAPES[form])[0], lines = [], size = shape.reduce((a, b) => a + b);
+  const shape = shuffle(SHAPES[form] || SHAPES.free)[0], lines = [], size = shape.reduce((a, b) => a + b);
   breath = form === 'blank' ? 10 : 6 + Math.floor(Math.random() * 5);
-  const fits = (f, lines) => {
-    if (clunky(f.t) || lines.length && echoes(lines[lines.length - 1].t, f.t)) return false;
-    if (syl(f.t) < breath - 3 && lines.filter(l => syl(l.t) < breath - 3).length >= 2) return false;
-    if (linking(f.t) && (!lines.length || lines.some(l => linking(l.t)))) return false;
-    if (stems(f.t).some(s => s && lines.filter(l => stems(l.t).includes(s)).length >= 2)) return false;
-    if (firstPerson(f.t) && lines.some(l => firstPerson(l.t))) return false;
-    if (length(f.t) > 16 && lines.some(l => length(l.t) > 16) || length(f.t) > 10 && lines.filter(l => length(l.t) > 10).length >= 3) return false;
-    return !lines.some(l => nearCopy(l, f) || bare(l.t).includes(bare(f.t)) || bare(f.t).includes(bare(l.t)));
-  };
   const pool = shuffle(candidates);
   if (first) lines.push(first);
   for (const f of pool) if (lines.length < size && fits(f, lines)) lines.push(f);
@@ -70,14 +71,53 @@ function arrange(candidates, first) {
   return shape.map(n => lines.slice(k, k += n).map(f => f.id)).filter(s => s.length);
 }
 
+// Rhyme schemes, a letter a line (x need not rhyme), with the syllables a line may have; each fragment is one verse line.
+const SCHEMES = [['ABAB CDCD EFEF GG', 8, 13], ['ABAB CDCD EFEF GG', 8, 13], ['xAxA xBxB xCxC', 5, 11], ['AA BB CC DD', 6, 12]];
+// Last words rhyme from their last stressed vowel on (f.r, from the CMU dictionary), with different consonants before it:
+// night and light, not light and daylight.
+const rhymes = (a, b) => a.r[0] === b.r[0] && a.r[1] !== b.r[1] && a.r[2] !== b.r[2];
+
+// Lines nearest the topic are tried first, so a rhyme partner comes from further off only when the near ones have none.
+function rhymed(near, rest = []) {
+  breath = 13;
+  for (const [scheme, lo, hi] of shuffle(SCHEMES)) {
+    const ok = f => f.r && (f.s >= 6 || f.s >= 5 && length(f.t) >= 8) && (f.y || syl(f.t)) >= lo && (f.y || syl(f.t)) <= hi && !linking(f.t);
+    const order = [...shuffle(near.slice(0, 40)), ...shuffle(near.slice(40)), ...shuffle(rest)].filter(ok);
+    const groups = new Map();
+    for (const f of order) groups.set(f.r[0], [...groups.get(f.r[0]) || [], f]);
+    const slots = scheme.replace(/ /g, ''), closing = slots[slots.length - 1], paired = new Map();
+    // A line opens a rhyme only if some line can answer it; the pair that ends the poem needs an answer that ends a sentence.
+    const answerable = (f, last) => groups.get(f.r[0]).some(g => g !== f && rhymes(f, g) && !nearCopy(f, g) && (!last || ends(g.t)));
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const lines = [], by = {}, used = new Set();
+      for (let i = 0; i < slots.length; i++) {
+        const c = slots[i], partner = by[c];
+        const can = f => !lines.includes(f) && (partner ? rhymes(f, partner) : !used.has(f.r[0]) && (c === 'x'
+          || (c === closing ? answerable(f, true) : paired.get(f) ?? paired.set(f, answerable(f)).get(f)))) && fits(f, lines);
+        const from = partner ? groups.get(partner.r[0]) : order;
+        const f = i === slots.length - 1 && from.find(f => ends(f.t) && can(f)) || from.find(can);
+        if (!f) break;
+        lines.push(f);
+        used.add(f.r[0]);
+        if (c !== 'x') by[c] = f;
+      }
+      if (lines.length === slots.length) {
+        let k = 0;
+        return scheme.split(' ').map(s => lines.slice(k, k += s.length).map(f => f.id));
+      }
+    }
+  }
+  return arrange(near.length ? near : rest);
+}
+
 // A 5 of eight words or more is expected to read as well as the shortest 6s (human scores, rounds 3, 4 and 8).
-const pool = () => fragments.filter(f => (f.s >= 6 || f.s >= 5 && length(f.t) >= 8) && (form === 'free' || metrical(f)));
+const pool = () => fragments.filter(f => (f.s >= 6 || f.s >= 5 && length(f.t) >= 8) && (form !== 'blank' || metrical(f)));
 
 // Without the API, a topic matches on shared words and tags.
 function byWords(topic) {
   const want = new Set(words(topic).filter(w => w.length > 2));
   const hits = f => words(f.t + ' ' + f.g.join(' ')).filter(w => want.has(w)).length;
-  return fragments.filter(f => form === 'free' || metrical(f)).map(f => [hits(f) + Math.random() * 0.5, f]).sort((a, b) => b[0] - a[0]).slice(0, 40).map(x => x[1]);
+  return fragments.filter(f => form !== 'blank' || metrical(f)).map(f => [hits(f) + Math.random() * 0.5, f]).sort((a, b) => b[0] - a[0]).slice(0, 40).map(x => x[1]);
 }
 
 // The widest verse line that fits the poem's box, so a phone never wraps a line a second time.
@@ -115,7 +155,8 @@ function draw(still = false) {
     const at = from && from.id === +id ? p.indexOf(from.phrase) : -1;
     return at < 0 ? esc(p) : esc(p.slice(0, at)) + `<mark class="title-from">${esc(from.phrase)}</mark>` + esc(p.slice(at + from.phrase.length));
   };
-  $('poem').innerHTML = `<div class="poem-head">${topic ? `<p class="poem-label">On ${esc(topic)}</p>` : ''}<h2>${esc(poemTitle())}</h2></div>`
+  const kind = Verse.kind(stanzas, form), label = kind ? kind + (topic ? ' on ' + topic : '') : topic && 'On ' + topic;
+  $('poem').innerHTML = `<div class="poem-head">${label ? `<p class="poem-label">${esc(label)}</p>` : ''}<h2>${esc(poemTitle())}</h2></div>`
     + stanzas.map(s => `<div class="stanza">${s.map(id => fragments[id]
     ? `<button type="button" class="line" style="--n:${n++}" data-id="${id}" aria-expanded="false">${lineate(fragments[id].t, breath, width).map((p, i) => `<span class="seg" style="--step:${Math.min(i, 1)}">${seg(id, p)}</span>`).join('')}</button>` : '').join('')}</div>`).join('')
     + (note ? `<p class="poem-status">${note}</p>` : '');
@@ -124,17 +165,18 @@ addEventListener('resize', () => { clearTimeout(draw.t); draw.t = setTimeout(() 
 
 async function write(topic) {
   lastTopic = topic;
-  if (!topic) return render(arrange(pool()));
+  if (!topic) return render(form === 'rhymed' ? rhymed([], fragments) : arrange(pool()));
   $('poem').innerHTML = '<p class="poem-status">Finding lines…</p>';
   $('tools').hidden = true;
   try {
     const res = await fetch('/api/nearest/', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({topic})});
     if (!res.ok) throw Error(res.status);
-    const near = (await res.json()).ids.map(id => fragments[id]).filter(f => f && (form === 'free' || metrical(f)));
+    const near = (await res.json()).ids.map(id => fragments[id]).filter(f => f && (form !== 'blank' || metrical(f)));
+    if (form === 'rhymed') return render(rhymed(near, fragments.filter(f => !near.includes(f))), '', topic);
     // The nearest good line opens the poem so it is plainly about the topic; the rest come from the closest 24.
     const first = near.slice(0, 12).find(f => f.s >= 6 && !linking(f.t)) || near[0];
     render(arrange(near.slice(0, 24).filter(f => f !== first), first), '', topic);
-  } catch { render(arrange(byWords(topic)), 'Matched on words only: the topic search is unavailable.', topic); }
+  } catch { render(form === 'rhymed' ? rhymed(byWords(topic), fragments) : arrange(byWords(topic)), 'Matched on words only: the topic search is unavailable.', topic); }
 }
 
 // On a phone the poem may be scrolled away when a new one arrives.
@@ -201,10 +243,13 @@ $('save-image').addEventListener('click', async () => {
   } catch { status('The card could not be made'); }
 });
 $('random').addEventListener('click', () => { $('topic').value = ''; write(''); });
-document.querySelectorAll('[data-form]').forEach(b => b.addEventListener('click', () => {
-  form = b.dataset.form;
+function setForm(name) {
+  const b = document.querySelector(`[data-form="${name}"]`);
+  if (!b) return;
+  form = name;
   document.querySelectorAll('[data-form]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', x === b); });
-}));
+}
+document.querySelectorAll('[data-form]').forEach(b => b.addEventListener('click', () => { setForm(b.dataset.form); another(); }));
 $('copy-link').addEventListener('click', async () => { await navigator.clipboard.writeText(shareUrl()); status('Link copied'); });
 $('copy-text').addEventListener('click', async () => {
   const text = poemTitle() + '\n\n' + current.stanzas.map(s => s.map(id => lineate(fragments[id].t, breath).map((p, i) => (i ? '    ' : '') + p).join('\n')).join('\n')).join('\n\n')
@@ -217,7 +262,7 @@ fetch('fragments.json').then(r => r.json()).then(data => {
   fragments = data;
   const shared = new URLSearchParams(location.hash.slice(1));
   const stanzas = (shared.get('p') || '').split(';').map(s => s.split(',').filter(Boolean).map(Number).filter(id => fragments[id])).filter(s => s.length);
-  if (shared.get('f') === 'blank') document.querySelector('[data-form="blank"]').click();
+  setForm(shared.get('f'));
   breath = +shared.get('b') || 8;
   lastTopic = shared.get('on') || '';
   if (stanzas.length) render(stanzas, '', lastTopic);
