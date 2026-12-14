@@ -128,7 +128,7 @@ async function write(topic) {
   $('poem').innerHTML = '<p class="poem-status">Finding lines…</p>';
   $('tools').hidden = true;
   try {
-    const res = await fetch('/api/nearest', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({topic})});
+    const res = await fetch('/api/nearest/', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({topic})});
     if (!res.ok) throw Error(res.status);
     const near = (await res.json()).ids.map(id => fragments[id]).filter(f => f && (form === 'free' || metrical(f)));
     // The nearest good line opens the poem so it is plainly about the topic; the rest come from the closest 24.
@@ -186,7 +186,7 @@ $('share').addEventListener('click', async () => {
 $('save-image').addEventListener('click', async () => {
   status('Making the card…');
   try {
-    const res = await fetch(`/api/poem-card?c=${code()}&size=tall` + (current.topic ? `&on=${encodeURIComponent(current.topic)}` : ''));
+    const res = await fetch(`/api/poem-card/?c=${code()}&size=tall` + (current.topic ? `&on=${encodeURIComponent(current.topic)}` : ''));
     if (!res.ok) throw Error(res.status);
     const name = poemTitle().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.png';
     const file = new File([await res.blob()], name, {type: 'image/png'});

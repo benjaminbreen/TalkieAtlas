@@ -22,7 +22,7 @@ module.exports = function handler(req, res) {
   if (topic) hash.set('on', topic);
   const target = `/poems/#${hash}`;
   const description = lines.slice(0, 3).map(f => f.t).join(' / ').slice(0, 280);
-  const card = `${site}/api/poem-card?c=${code}${topic ? `&on=${encodeURIComponent(topic)}` : ''}`;
+  const card = `${site}/api/poem-card/?c=${code}${topic ? `&on=${encodeURIComponent(topic)}` : ''}`;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=31536000');
   res.end(`<!doctype html>
