@@ -34,5 +34,23 @@
         }
       ]
     }
-  ]
+  ],
+  "rewrites": [
+    {
+      "source": "/poem/:code/",
+      "destination": "/api/poem?c=:code"
+    },
+    {
+      "source": "/poem/:code",
+      "destination": "/api/poem?c=:code"
+    }
+  ],
+  "functions": {
+    "api/poem.js": {
+      "includeFiles": "public/{poems/verse.js,poems/fragments.json}"
+    },
+    "api/poem-card.js": {
+      "includeFiles": "{api/_resvg/**,public/poems/verse.js,public/poems/fragments.json,public/footer-personas.json,public/icons/*.svg,public/fonts/Newsreader-*.ttf,public/fonts/SourceSans3-*.ttf}"
+    }
+  }
 }

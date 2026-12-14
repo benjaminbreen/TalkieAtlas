@@ -13,8 +13,7 @@ const firstPerson = t => /^(I|I’m|I'm|I’ve|I've|I’ll|I'll|I’d|I'd|My|Me|
 const SHAPES = {free: [[4, 4], [4, 3], [3, 3, 3]], blank: [[5, 5], [4, 6]]};
 
 const length = t => t.split(' ').length;
-const syllables = w => { w = w.toLowerCase().replace(/[^a-z]/g, ''); return w ? Math.max(1, (w.replace(/e$/, '').match(/[aeiouy]+/g) || []).length) : 0; };
-const syl = t => t.split(' ').reduce((a, w) => a + syllables(w), 0);
+const {syl, lineate} = Verse;
 
 // A word of five letters or more used twice far apart in one long sentence ("optical apparatus … photographic
 // apparatus") reads as clunky prose; close repeats ("tumbling, tumbling", "the weight of its weight") stay.
@@ -71,36 +70,6 @@ function arrange(candidates, first) {
   return shape.map(n => lines.slice(k, k += n).map(f => f.id)).filter(s => s.length);
 }
 
-const BREAK_BEFORE = new Set('and but or nor yet so where when while which who whose that as if though till until because like whether than'.split(' '));
-const PREP = new Set('in on at to from with by of over under into through upon across toward towards beneath among between above below behind beyond along'.split(' '));
-const WEAK = new Set('a an the of to in on at by for with from and or but my his her its their our your this that these those is are was were be been very not no did do does had has have will would shall should can could may might must one any some every each same such own other'.split(' '));
-
-// Break a long fragment into verse lines near the poem's breath, preferring breaks after punctuation, then before a
-// conjunction, then before a preposition, and never after an article or a preposition.
-function lineate(t) {
-  const w = t.split(' '), n = w.length, at = [0];
-  for (const x of w) at.push(at[at.length - 1] + syllables(x));
-  if (n <= 5 || at[n] <= breath * 1.6) return [t];
-  const cost = j => {
-    if (j === n) return 0;
-    const prev = w[j - 1], next = w[j].toLowerCase().replace(/[^a-z]/g, '');
-    let c = /[,;:—–)!?]$/.test(prev) ? 0 : BREAK_BEFORE.has(next) ? 1.5 : PREP.has(next) ? 2.5 : 5;
-    if (WEAK.has(prev.toLowerCase().replace(/[^a-z]/g, '')) || /n[’']t$/i.test(prev)) c += 10;
-    return c;
-  };
-  const best = [0], from = [0];
-  for (let j = 1; j <= n; j++) {
-    best[j] = Infinity;
-    for (let i = Math.max(0, j - 10); i <= j - 2; i++) {
-      const c = best[i] + (at[j] - at[i] - breath) ** 2 * 0.2 + cost(j) + 1;
-      if (c < best[j]) { best[j] = c; from[j] = i; }
-    }
-  }
-  const out = [];
-  for (let j = n; j > 0; j = from[j]) out.unshift(w.slice(from[j], j).join(' '));
-  return out;
-}
-
 // A 5 of eight words or more is expected to read as well as the shortest 6s (human scores, rounds 3, 4 and 8).
 const pool = () => fragments.filter(f => (f.s >= 6 || f.s >= 5 && length(f.t) >= 8) && (form === 'free' || metrical(f)));
 
@@ -111,16 +80,47 @@ function byWords(topic) {
   return fragments.filter(f => form === 'free' || metrical(f)).map(f => [hits(f) + Math.random() * 0.5, f]).sort((a, b) => b[0] - a[0]).slice(0, 40).map(x => x[1]);
 }
 
-function render(stanzas, note = '', label = '') {
-  current = stanzas;
-  let n = 0;
-  $('poem').innerHTML = (label ? `<p class="poem-label">${esc(label)}</p>` : '') + stanzas.map(s => `<div class="stanza">${s.map(id => fragments[id]
-    ? `<button type="button" class="line" style="--n:${n++}" data-id="${id}" aria-expanded="false">${lineate(fragments[id].t).map((p, i) => `<span class="seg" style="--step:${Math.min(i, 1)}">${esc(p)}</span>`).join('')}</button>` : '').join('')}</div>`).join('')
-    + (note ? `<p class="poem-status">${note}</p>` : '');
+// The widest verse line that fits the poem's box, so a phone never wraps a line a second time.
+function fit() {
+  const box = $('poem'), cs = getComputedStyle(box), line = box.querySelector('.line') || box;
+  const ctx = fit.ctx || (fit.ctx = document.createElement('canvas').getContext('2d'));
+  const size = parseFloat(getComputedStyle(line).fontSize) || 17;
+  ctx.font = `${size}px "Libre Caslon Text", Georgia, serif`;
+  const per = ctx.measureText('a little while ago the sea was blowing at the window').width / 52;
+  return Math.max(20, Math.floor((box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - size * 1.4) / per));
+}
+const code = () => Verse.encode(current.stanzas, form, breath);
+const shareUrl = () => `${location.origin}/poem/${code()}/` + (current.topic ? `?on=${encodeURIComponent(current.topic)}` : '');
+const poemTitle = () => Verse.title(current.stanzas.flat().map(id => fragments[id]));
+
+function render(stanzas, note = '', topic = '') {
+  current = {stanzas, topic, note};
+  draw();
   $('tools').hidden = false;
   $('tool-status').textContent = '';
-  history.replaceState(null, '', '#' + new URLSearchParams({p: stanzas.map(s => s.join(',')).join(';'), f: form, b: breath}));
+  const hash = {p: stanzas.map(s => s.join(',')).join(';'), f: form, b: breath};
+  if (topic) hash.on = topic;
+  history.replaceState(null, '', '#' + new URLSearchParams(hash));
+  document.title = `${poemTitle()} · Found poems · Talkie Persona Library`;
 }
+
+function draw(still = false) {
+  const {stanzas, topic, note} = current, width = fit();
+  $('poem').classList.toggle('still', still);
+  draw.width = width;
+  let n = 0;
+  // The phrase the title was lifted from is marked where it stands in the poem.
+  const from = Verse.source(stanzas.flat().map(id => fragments[id]));
+  const seg = (id, p) => {
+    const at = from && from.id === +id ? p.indexOf(from.phrase) : -1;
+    return at < 0 ? esc(p) : esc(p.slice(0, at)) + `<mark class="title-from">${esc(from.phrase)}</mark>` + esc(p.slice(at + from.phrase.length));
+  };
+  $('poem').innerHTML = `<div class="poem-head">${topic ? `<p class="poem-label">On ${esc(topic)}</p>` : ''}<h2>${esc(poemTitle())}</h2></div>`
+    + stanzas.map(s => `<div class="stanza">${s.map(id => fragments[id]
+    ? `<button type="button" class="line" style="--n:${n++}" data-id="${id}" aria-expanded="false">${lineate(fragments[id].t, breath, width).map((p, i) => `<span class="seg" style="--step:${Math.min(i, 1)}">${seg(id, p)}</span>`).join('')}</button>` : '').join('')}</div>`).join('')
+    + (note ? `<p class="poem-status">${note}</p>` : '');
+}
+addEventListener('resize', () => { clearTimeout(draw.t); draw.t = setTimeout(() => { if (current && fit() !== draw.width) draw(true); }, 150); });
 
 async function write(topic) {
   lastTopic = topic;
@@ -133,9 +133,13 @@ async function write(topic) {
     const near = (await res.json()).ids.map(id => fragments[id]).filter(f => f && (form === 'free' || metrical(f)));
     // The nearest good line opens the poem so it is plainly about the topic; the rest come from the closest 24.
     const first = near.slice(0, 12).find(f => f.s >= 6 && !linking(f.t)) || near[0];
-    render(arrange(near.slice(0, 24).filter(f => f !== first), first), '', `On ${topic}`);
-  } catch { render(arrange(byWords(topic)), 'Matched on words only: the topic search is unavailable.', `On ${topic}`); }
+    render(arrange(near.slice(0, 24).filter(f => f !== first), first), '', topic);
+  } catch { render(arrange(byWords(topic)), 'Matched on words only: the topic search is unavailable.', topic); }
 }
+
+// On a phone the poem may be scrolled away when a new one arrives.
+const reveal = () => { const top = $('poem').getBoundingClientRect().top; if (top < 0 || top > innerHeight * 0.6) $('poem').scrollIntoView({behavior: 'smooth', block: 'start'}); };
+const another = async () => { await write(lastTopic); reveal(); };
 
 $('poem').addEventListener('click', e => {
   const line = e.target.closest('.line');
@@ -155,28 +159,56 @@ const closeSources = () => {
 const status = text => { $('tool-status').textContent = text; clearTimeout(status.t); status.t = setTimeout(() => { $('tool-status').textContent = ''; }, 2000); };
 
 $('poem-form').addEventListener('submit', e => { e.preventDefault(); write($('topic').value.trim()); });
-$('another').addEventListener('click', () => write(lastTopic));
-$('topics').addEventListener('click', e => {
+$('another').addEventListener('click', another);
+$('topics').addEventListener('click', async e => {
   const b = e.target.closest('button');
-  if (b) { $('topic').value = b.textContent; write(b.textContent); }
+  if (b) { $('topic').value = b.textContent; await write(b.textContent); reveal(); }
+});
+// Swipe the poem sideways for another.
+let touch = null;
+$('poem').addEventListener('touchstart', e => { touch = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, {passive: true});
+$('poem').addEventListener('touchend', e => {
+  if (!touch) return;
+  const dx = e.changedTouches[0].clientX - touch[0], dy = e.changedTouches[0].clientY - touch[1];
+  touch = null;
+  if (Math.abs(dx) > 70 && Math.abs(dy) < 50) { $('poem').classList.add(dx < 0 ? 'out-left' : 'out-right'); setTimeout(() => { $('poem').classList.remove('out-left', 'out-right'); another(); }, 160); }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeSources();
   if ((e.key === 'n' || e.key === 'N') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest('input, textarea')) write(lastTopic);
 });
-if (navigator.share) {
-  $('share').hidden = false;
-  $('share').addEventListener('click', () => navigator.share({title: 'A found poem by Talkie 1930', url: location.href}).catch(() => {}));
-}
+$('share').addEventListener('click', async () => {
+  const title = poemTitle(), url = shareUrl();
+  if (navigator.share) return navigator.share({title, text: `“${title}”, a found poem by Talkie 1930`, url}).catch(() => {});
+  await navigator.clipboard.writeText(url);
+  status('Link copied');
+});
+$('save-image').addEventListener('click', async () => {
+  status('Making the card…');
+  try {
+    const res = await fetch(`/api/poem-card?c=${code()}&size=tall` + (current.topic ? `&on=${encodeURIComponent(current.topic)}` : ''));
+    if (!res.ok) throw Error(res.status);
+    const name = poemTitle().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.png';
+    const file = new File([await res.blob()], name, {type: 'image/png'});
+    if (navigator.canShare && navigator.canShare({files: [file]}) && matchMedia('(pointer: coarse)').matches) {
+      status('');
+      return navigator.share({files: [file], title: poemTitle()}).catch(() => {});
+    }
+    const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(file), download: name});
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    status('Image saved');
+  } catch { status('The card could not be made'); }
+});
 $('random').addEventListener('click', () => { $('topic').value = ''; write(''); });
 document.querySelectorAll('[data-form]').forEach(b => b.addEventListener('click', () => {
   form = b.dataset.form;
   document.querySelectorAll('[data-form]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', x === b); });
 }));
-$('copy-link').addEventListener('click', async () => { await navigator.clipboard.writeText(location.href); status('Link copied'); });
+$('copy-link').addEventListener('click', async () => { await navigator.clipboard.writeText(shareUrl()); status('Link copied'); });
 $('copy-text').addEventListener('click', async () => {
-  const text = current.map(s => s.map(id => lineate(fragments[id].t).map((p, i) => '    '.repeat(Math.min(i, 2)) + p).join('\n')).join('\n')).join('\n\n')
-    + '\n\n(Found in Talkie 1930: talkieneurons.vercel.app/poems/)';
+  const text = poemTitle() + '\n\n' + current.stanzas.map(s => s.map(id => lineate(fragments[id].t, breath).map((p, i) => (i ? '    ' : '') + p).join('\n')).join('\n')).join('\n\n')
+    + `\n\n(Found in Talkie 1930: ${shareUrl()})`;
   await navigator.clipboard.writeText(text);
   status('Text copied');
 });
@@ -187,6 +219,8 @@ fetch('fragments.json').then(r => r.json()).then(data => {
   const stanzas = (shared.get('p') || '').split(';').map(s => s.split(',').filter(Boolean).map(Number).filter(id => fragments[id])).filter(s => s.length);
   if (shared.get('f') === 'blank') document.querySelector('[data-form="blank"]').click();
   breath = +shared.get('b') || 8;
-  if (stanzas.length) render(stanzas);
+  lastTopic = shared.get('on') || '';
+  if (stanzas.length) render(stanzas, '', lastTopic);
   else write('');
+  document.fonts.ready.then(() => { if (current && fit() !== draw.width) draw(true); });
 }).catch(() => { $('poem').innerHTML = '<p class="poem-status">The lines could not be loaded.</p>'; });

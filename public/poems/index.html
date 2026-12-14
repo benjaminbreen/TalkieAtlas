@@ -12,6 +12,10 @@
 <meta property="og:title" content="Found poems · Talkie Persona Library">
 <meta property="og:description" content="Found poems assembled, word for word, from sentences written by a language model trained only on text from before 1931.">
 <meta property="og:url" content="https://talkieneurons.vercel.app/poems/">
+<meta property="og:image" content="https://talkieneurons.vercel.app/api/poem-card?c=3pi.1xh.11.4y-6g.24h.243.2ac~f7">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="author" content="Benjamin Breen">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../favicon-32.png" type="image/png" sizes="32x32">
@@ -30,7 +34,16 @@
 .poem-form .pill{cursor:pointer}
 .poem-form .segmented{margin-left:auto}
 .poem{margin:48px 0 0;padding:44px 48px;border-radius:24px;background:var(--panel);min-height:220px;font-family:"Libre Caslon Text",Georgia,serif}
-.poem h2{font:400 30px/1.2 "Libre Caslon Text",Georgia,serif;letter-spacing:-.01em;margin:0 0 28px}
+.poem h2{font:400 30px/1.2 "Libre Caslon Text",Georgia,serif;letter-spacing:-.01em;margin:0 0 28px;text-wrap:balance}
+.poem-head .poem-label{margin:0 0 10px}
+.title-from{background:none;color:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--orange) 70%,transparent);text-decoration-thickness:1.5px;text-underline-offset:4px}
+.poem.still .line{animation:none}
+.poem{transition:transform .16s ease,opacity .16s ease}
+.poem.out-left{transform:translateX(-24px);opacity:0}.poem.out-right{transform:translateX(24px);opacity:0}
+.poem-tools .pill{display:inline-flex;align-items:center;gap:8px}
+.poem-tools svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.poem-tools .secondary{display:flex;gap:18px;align-items:center}
+.form-label{display:none}
 .stanza{margin:0 0 1.4em}
 .line{display:block;width:100%;text-align:left;background:none;border:0;padding:1px 0;font:17px/1.65 "Libre Caslon Text",Georgia,serif;color:var(--ink);cursor:pointer}
 .seg{display:block;padding-left:calc(var(--step) * 1.8em + 2em);text-indent:-2em}
@@ -40,7 +53,7 @@
 .source a{color:var(--ink)}
 .poem-status{font:14px var(--ui-font);color:var(--muted)}
 .poem-tools{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;margin-top:18px;font-size:13px;color:var(--muted)}
-.poem-tools button:not(.pill){background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:4px}
+.poem-tools .secondary button{background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:4px}
 .poem-tools .pill{padding:9px 18px}
 .poem-tools kbd{font:11px var(--ui-font);border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:var(--muted)}
 #tool-status{color:var(--orange);transition:opacity .4s}
@@ -54,7 +67,29 @@
 @media(prefers-reduced-motion:reduce){.line{animation:none}}
 .poem-notes{margin-top:56px;font-size:14px;line-height:1.7;color:var(--muted);max-width:62ch}
 .poem-notes h3{color:var(--ink);font-size:16px;margin:0 0 8px}
-@media(max-width:650px){.key-hint{display:none}.poem-page .lede{font-size:16px;margin-bottom:24px}.poem-form .pill{padding:10px 18px}.poem-form .segmented button{padding:7px 10px}.topics{flex-wrap:nowrap;overflow-x:auto;margin:14px -18px 0;padding:0 18px 4px;scrollbar-width:none}.topics::-webkit-scrollbar{display:none}.topics button{flex:none}.poem{margin-top:28px}.poem-page{padding:32px 0 60px}.poem{padding:28px 22px}.poem h2{font-size:25px}.line{font-size:16px}.poem-form .segmented{margin-left:0}}
+@media(max-width:650px){
+.poem-page{display:flex;flex-direction:column;padding:26px 0 0}
+.poem-page h1{font-size:36px;margin-bottom:10px}
+.poem-page .lede{font-size:15px;line-height:1.55;margin-bottom:18px;order:1}
+.topics{order:2;flex-wrap:nowrap;overflow-x:auto;margin:0 -18px;padding:0 18px 4px;scrollbar-width:none}
+.topics::-webkit-scrollbar{display:none}.topics button{flex:none;padding:7px 14px}
+.poem{order:3;margin-top:16px;padding:26px 20px 18px;border-radius:20px;touch-action:pan-y}
+.poem h2{font-size:24px;margin-bottom:20px}
+.line{font-size:16.5px;line-height:1.6}
+.seg{padding-left:calc(var(--step) * 1.2em + 1.2em);text-indent:-1.2em}
+.poem-tools{order:4;position:sticky;bottom:0;z-index:4;margin:0 -18px;padding:12px 18px calc(12px + env(safe-area-inset-bottom));gap:8px;flex-wrap:nowrap;background:linear-gradient(#fff0,var(--paper) 30%)}
+.poem-tools #another{flex:1;justify-content:center}
+.poem-tools .pill{padding:11px 15px}
+.poem-tools .secondary{display:none}
+#tool-status{position:absolute;left:0;right:0;bottom:calc(100% - 4px);text-align:center;font-size:13px}
+.poem-form{order:5;margin-top:30px;padding-top:24px;border-top:1px solid var(--line)}
+.form-label{display:block;width:100%;margin:0 0 4px;font-size:15px;font-weight:600;color:var(--ink)}
+.poem-form input[type=text]{flex-basis:100%}
+.poem-form .pill{padding:10px 18px}.poem-form .segmented{margin-left:auto}.poem-form .segmented button{padding:7px 10px}
+.poem-notes{order:6;margin-top:36px}
+}
+@media(max-width:650px) and (pointer:coarse){.poem:has(.line)::after{content:"Swipe for another";display:block;margin-top:14px;text-align:center;font:12px var(--ui-font);color:var(--muted)}}
+@media(max-width:380px){.poem-tools #save-image{font-size:0;gap:0;padding:11px 13px}}
 </style>
 <script src="../branding.js" defer></script>
 <script src="../analytics.js" defer></script>
@@ -66,6 +101,7 @@
   <h1>Found poems</h1>
   <p class="lede">Every line here was written by <a href="https://talkie-lm.com/introducing-talkie">Talkie 1930</a>, a language model trained only on English text from before 1931: in answers to <a href="https://humanitys-first-exam.vercel.app/">questions about humans and machines</a>, and in this library’s replies. The lines are drawn at random from those a modern model judged good, and no word is changed. Tap a line to see where it came from.</p>
   <form class="poem-form" id="poem-form">
+    <p class="form-label">Write one on any topic</p>
     <input type="text" id="topic" maxlength="100" placeholder="A topic, such as the sea, a kitchen, grief" aria-label="Topic" autocomplete="off">
     <button class="pill black" type="submit">Write</button>
     <button class="pill" type="button" id="random">Random</button>
@@ -76,14 +112,22 @@
   </form>
   <div class="topics" id="topics"><span>Try</span><button type="button">the sea</button><button type="button">a kitchen</button><button type="button">grief</button><button type="button">electricity</button><button type="button">horses</button><button type="button">the telephone</button><button type="button">night</button><button type="button">London</button></div>
   <article class="poem" id="poem" aria-live="polite"><p class="poem-status">Loading lines…</p></article>
-  <div class="poem-tools" id="tools" hidden><button type="button" class="pill black" id="another">Another poem</button><button type="button" id="share" hidden>Share</button><button type="button" id="copy-text">Copy text</button><button type="button" id="copy-link">Copy link</button><span class="key-hint">or press <kbd>N</kbd></span><span id="tool-status" role="status"></span></div>
+  <div class="poem-tools" id="tools" hidden>
+    <button type="button" class="pill black" id="another">Another poem</button>
+    <button type="button" class="pill" id="share"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3M6 6.5 10 2.5l4 4M5 9.5H4v8h12v-8h-1"/></svg>Share</button>
+    <button type="button" class="pill" id="save-image"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="m3.5 14 4-4 3 3 2-2 4 4"/><circle cx="13" cy="7.5" r="1.3"/></svg>Save image</button>
+    <span class="secondary"><button type="button" id="copy-text">Copy text</button><button type="button" id="copy-link">Copy link</button><span class="key-hint">or press <kbd>N</kbd></span></span>
+    <span id="tool-status" role="status"></span>
+  </div>
   <div class="poem-notes">
     <h3>How this works</h3>
     <p>The lines come from Talkie 1930’s 4,000 answers in <a href="https://humanitys-first-exam.vercel.app/">Humanity’s First Exam</a> and the 21,668 replies in this library. They were cut into sentences and clauses of 3 to 30 words. A model scored each one for use as a line of poetry, calibrated against a human reader’s blind scores; some 54,000 are still unscored. The fragments that scored 5 or more out of 10 are the pool. A random poem takes lines at random, in random order, from those that scored 6 or more, or 5 if eight words or longer; in blind tests this beat both a model’s arrangement and poems kept to one theme. A poem has at most one line that opens with “I” or “My” and at most one sentence over 16 words. Sentences over ten words are broken into shorter verse lines at commas, conjunctions and prepositions; the words and their order are unchanged. Stray punctuation is tidied for display: unpaired quotation marks and brackets are closed or removed, list numbers and stray letters at the edges are dropped, and a line that trails off on a word like “the” or “and” is cut back to the word before. A topic poem opens with the nearest line in meaning that scored 6 or more, and draws the rest from the 24 nearest. Blank verse draws on fragments of roughly ten syllables; it is loose, not strict pentameter.</p>
+    <p>A poem takes its title from a phrase inside it, as found poems often do, and the phrase is underlined where it stands. A model read every line and marked the phrases in it that would make a good title; the poem’s own lines decide which of the best it gets, so a shared poem keeps its title. Share and Save image make a card of the poem to post or send.</p>
     <p>Talkie sometimes reproduces verse and phrases from its training texts, so a line can be a quotation it remembered rather than its own invention. GPT-6 Luna also arranged poems in an early version. In two blind rounds the same reader preferred random order (6.5 out of 10 against 4.5, over 22 poems), so the page now leaves the order to chance.</p>
   </div>
 </div>
 </main>
+<script src="verse.js"></script>
 <script src="poems.js"></script>
 <!-- site-footer -->
 <footer class="site-footer">
