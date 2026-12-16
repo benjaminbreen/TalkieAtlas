@@ -10,6 +10,9 @@ const words = t => t.toLowerCase().match(/[a-z]+/g) || [];
 // Two blind rounds of human scoring preferred random order to a model's arrangement (research_notes/talkie-poetry/).
 // Most persona replies answer "Who are you?"; more than one "I am…" line per poem flattens it.
 const firstPerson = t => /^(I|I’m|I'm|I’ve|I've|I’ll|I'll|I’d|I'd|My|Me|Myself)\b/.test(t);
+// Both are asked of every line for every poem drawn, so each fragment keeps its answers.
+const opener = f => f.op ??= /^(and|but|or|nor|so|then)\b/i.test(f.t);
+const self = f => f.me ??= /\b(?:I|[Mm]y|[Mm]e|[Mm]ine|[Mm]yself)\b/.test(f.t);
 const SHAPES = {free: [[4, 4], [4, 3], [3, 3, 3]], blank: [[5, 5], [4, 6]]};
 const LONG = {free: [[4, 4, 4], [5, 4, 5], [4, 4, 4, 4], [3, 3, 3, 3, 3]], blank: [[5, 5, 5], [6, 6, 4]]};
 
@@ -42,7 +45,15 @@ const nearCopy = (a, b) => {
   return shared && shared / new Set([...x, ...y]).size >= 1 / 3;
 };
 
+// A topic poem names its topic in at most two lines (three when long), so most lines are near it only in meaning.
+let named = () => false;
+function naming(topic) {
+  const want = new Set(words(topic).filter(w => w.length > 2 && !['the', 'and', 'for', 'with', 'about', 'from'].includes(w)).map(w => w.replace(/s$/, '')));
+  return want.size ? t => words(t).some(w => want.has(w.replace(/s$/, ''))) : () => false;
+}
+
 function fits(f, lines) {
+  if (named(f.t) && lines.filter(l => named(l.t)).length >= (long ? 3 : 2)) return false;
   if (clunky(f.t) || lines.length && echoes(lines[lines.length - 1].t, f.t)) return false;
   if (form !== 'rhymed' && syl(f.t) < breath - 3 && lines.filter(l => syl(l.t) < breath - 3).length >= 2) return false;
   if (linking(f.t) && (!lines.length || lines.some(l => linking(l.t)))) return false;
@@ -90,9 +101,10 @@ function remember(ids) {
   try { sessionStorage.setItem('poems-seen', JSON.stringify([...seen].slice(-1500))); } catch {}
 }
 // A 5 of eight words or more is expected to read as well as the shortest 6s (human scores, rounds 3, 4 and 8); short 5s
-// and the 4s read worse, so they are drawn less often (a weighted shuffle), not never.
-const weight = f => f.s >= 7 ? 1 : f.s >= 6 ? 0.8 : f.s >= 5 ? (length(f.t) >= 8 ? 0.6 : 0.35) : 0.25;
-const weighed = a => a.map(f => [Math.random() ** (1 / weight(f)), f]).sort((x, y) => y[0] - x[0]).map(x => x[1]);
+// and the 4s read worse, so they are drawn less often (a weighted shuffle), not never. So are lines opening on "And" and
+// lines about "I", which crowd the lines near some topics.
+const weight = f => f.w ??= f.s >= 7 ? 1 : f.s >= 6 ? 0.8 : f.s >= 5 ? (length(f.t) >= 8 ? 0.6 : 0.35) : 0.25;
+const weighed = a => a.map(f => [Math.random() ** (1 / (weight(f) * (opener(f) ? 0.4 : 1) * (self(f) ? 0.7 : 1))), f]).sort((x, y) => y[0] - x[0]).map(x => x[1]);
 const fresh = a => [...a.filter(f => !seen.has(f.id)), ...a.filter(f => seen.has(f.id))];
 
 // A fragment fills one line, or two lines of one stanza when it is long and breaks at a comma (Verse.halves): then it
@@ -110,10 +122,11 @@ function rhymed(near, rest = []) {
       if (u.ends) units.push(u);
     }
     // Each attempt draws a new order: nearest the topic first, then unseen this visit, then, in sonnets, lines that scan
-    // as iambs (f.i, the share of syllables that fit), with enough chance mixed in that the lean is not a rule.
+    // as iambs (f.i, the share of syllables that fit), and away from lines opening on "And" or about "I", with enough
+    // chance mixed in that the lean is not a rule.
     const sonnet = scheme.length > 16, groups = new Map();
     const reorder = () => {
-      for (const u of units) u.k = u.tier * 100 + (seen.has(u.f.id) ? 10 : 0) + Math.random() * 1.5 + (1 - weight(u.f)) * 2 - (sonnet ? (u.f.i ?? 0.6) * 2 : 0);
+      for (const u of units) u.k = u.tier * 100 + (seen.has(u.f.id) ? 10 : 0) + Math.random() * 1.5 + (1 - weight(u.f)) * 2 - (sonnet ? (u.f.i ?? 0.6) * 2 : 0) + (opener(u.f) ? 1.5 : 0) + (self(u.f) ? 1 : 0);
       units.sort((a, b) => a.k - b.k);
       groups.clear();
       for (const e of units.flatMap(u => u.ends)) groups.set(key(e), [...groups.get(key(e)) || [], e]);
@@ -155,7 +168,7 @@ function rhymed(near, rest = []) {
         const partner = by[slots[i]];
         // Exact rhymes come before near ones.
         const from = partner ? groups.get(key(partner)).filter(e => e === e.u.ends[0]).sort((a, b) => (a.r[0] !== partner.r[0]) - (b.r[0] !== partner.r[0])).map(e => e.u) : units;
-        const u = i === n - 1 && from.find(u => ends(u.f.t) && can(u, i)) || from.find(u => can(u, i));
+        const u = i === n - 1 && from.find(u => ends(u.f.t) && can(u, i)) || !i && from.find(u => !opener(u.f) && can(u, i)) || from.find(u => can(u, i));
         if (!u) break;
         lines.push(u.f);
         out[stanza[i]].push(u.f.id);
@@ -168,6 +181,40 @@ function rhymed(near, rest = []) {
 }
 
 const pool = () => live.filter(f => form !== 'blank' || metrical(f));
+
+// Several poems are drawn and the one with the fewest faults is shown: an opening on "And", lines opening on the same
+// word, too many lines about "I" and "my", lines already shown this visit, and a rhymed poem that missed its form.
+function faults(stanzas) {
+  const ls = stanzas.flat().map(id => fragments[id]), first = ls.map(f => words(f.t)[0]), count = {};
+  let c = opener(ls[0]) ? 4 : 0;
+  for (const w of first) count[w] = (count[w] || 0) + 1;
+  for (const [w, k] of Object.entries(count)) c += Math.max(0, k - (w === 'the' ? 2 : 1)) * 1.5;
+  c += Math.max(0, ls.filter(self).length - Math.ceil(ls.length / 6)) * 2;
+  c += ls.filter(f => seen.has(f.id)).length;
+  if (form === 'rhymed' && !Verse.kind(stanzas.map(s => s.map(id => fragments[id])), form)) c += 20;
+  return c;
+}
+function best(make, n = form === 'rhymed' ? 4 : 12) {
+  let top = null;
+  for (let k = 0; k < n && !(top && top.cost === 0); k++) {
+    const stanzas = make(), cost = faults(stanzas);
+    if (!top || cost < top.cost) top = {stanzas, cost, breath};
+  }
+  breath = top.breath;
+  return top.stanzas;
+}
+
+// near: lines nearest the topic in meaning, nearest first. The nearest good one opens the poem so it is plainly about
+// the topic; the rest come from the 24 nearest (40 when long) that do not name it, with those that do mixed in.
+function compose(topic, near) {
+  named = naming(topic);
+  if (!topic) return best(() => form === 'rhymed' ? rhymed([], live) : arrange(pool()));
+  if (form === 'rhymed') { const rest = live.filter(f => !near.includes(f)); return best(() => rhymed(near, rest)); }
+  const first = near.slice(0, 12).find(f => f.s >= 6 && !linking(f.t) && !/^(and|but|or)\b/i.test(f.t)) || near[0];
+  const others = near.filter(f => f !== first), quiet = others.filter(f => !named(f.t)).slice(0, long ? 40 : 24);
+  const loud = others.slice(0, others.indexOf(quiet.at(-1)) + 1).filter(f => named(f.t));
+  return best(() => arrange([...quiet, ...loud], first));
+}
 
 // Without the API, a topic matches on shared words and tags.
 function byWords(topic) {
@@ -222,18 +269,15 @@ addEventListener('resize', () => { clearTimeout(draw.t); draw.t = setTimeout(() 
 
 async function write(topic) {
   lastTopic = topic;
-  if (!topic) return render(form === 'rhymed' ? rhymed([], live) : arrange(pool()));
+  if (!topic) return render(compose('', []));
   $('poem').innerHTML = '<p class="poem-status">Finding lines…</p>';
   $('tools').hidden = true;
   try {
     const res = await fetch('/api/nearest/', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({topic})});
     if (!res.ok) throw Error(res.status);
     const near = (await res.json()).ids.map(id => fragments[id]).filter(f => f && !f.x && (form !== 'blank' || metrical(f)));
-    if (form === 'rhymed') return render(rhymed(near, live.filter(f => !near.includes(f))), '', topic);
-    // The nearest good line opens the poem so it is plainly about the topic; the rest come from the closest 24.
-    const first = near.slice(0, 12).find(f => f.s >= 6 && !linking(f.t)) || near[0];
-    render(arrange(near.slice(0, long ? 40 : 24).filter(f => f !== first), first), '', topic);
-  } catch { render(form === 'rhymed' ? rhymed(byWords(topic), live) : arrange(byWords(topic)), 'Matched on words only: the topic search is unavailable.', topic); }
+    render(compose(topic, near), '', topic);
+  } catch { render(compose(topic, byWords(topic)), 'Matched on words only: the topic search is unavailable.', topic); }
 }
 
 // On a phone the poem may be scrolled away when a new one arrives.

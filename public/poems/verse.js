@@ -51,21 +51,37 @@
   }
   const title = lines => { const s = source(lines); return s ? titleCase(s.phrase) : 'Untitled'; };
 
-  // In a rhymed poem a fragment over 13 syllables breaks in two at the comma nearest its middle that leaves lines of 5 to
-  // 13, so a rhyme can fall at the comma (f.q: the commas, with their rhymes). Other forms keep fragments whole.
+  // In a rhymed poem a fragment over 13 syllables breaks in two, at one of Talkie's own line breaks if it can (f.v) or else
+  // at the comma nearest its middle, leaving lines of 5 to 13, so a rhyme can fall there (f.q: the places, with their
+  // rhymes). Other forms keep fragments whole.
+  const halved = new WeakMap();
   function halves(f, form) {
     if (form !== 'rhymed' || !f.q || (f.y || syl(f.t)) <= 13) return null;
+    if (halved.has(f)) return halved.get(f);
     const tok = f.t.split(' ');
     let best = null;
     for (const [i, ...rhyme] of f.q) {
       const a = tok.slice(0, i + 1).join(' '), b = tok.slice(i + 1).join(' '), d = Math.abs(syl(a) - syl(b));
-      if ([a, b].every(p => syl(p) >= 5 && syl(p) <= 13) && (!best || d < best.d)) best = {d, parts: [a, b], rhyme};
+      const d2 = d + (f.v?.includes(i) ? 0 : 100);
+      if ([a, b].every(p => syl(p) >= 5 && syl(p) <= 13) && (!best || d2 < best.d)) best = {d: d2, at: i, parts: [a, b], rhyme};
     }
+    halved.set(f, best);
     return best;
   }
-  // A fragment's verse lines, each broken again only where it is wider than maxChars.
-  const rows = (f, form, breath, maxChars) => (halves(f, form)?.parts || [f.t])
-    .flatMap(p => lineate(p, breath, maxChars).map((seg, i) => ({seg, indent: i > 0})));
+  // A fragment's verse lines. Talkie's own line breaks (f.v) start new lines, except in a rhymed poem, where they only
+  // continue one so the rhymes still count; then each piece breaks again near the breath (or maxChars), indented.
+  function rows(f, form, breath, maxChars) {
+    const tok = f.t.split(' '), h = halves(f, form), cuts = new Set(f.v), out = [];
+    let start = 0, own = true;
+    for (let i = 0; i < tok.length; i++) {
+      if (i < tok.length - 1 && !cuts.has(i) && i !== h?.at) continue;
+      const piece = tok.slice(start, i + 1).join(' ');
+      out.push(...lineate(piece, breath, maxChars).map((seg, k) => ({seg, indent: k > 0 || !own})));
+      own = form !== 'rhymed' || i === h?.at;
+      start = i + 1;
+    }
+    return out;
+  }
 
   // Rhymed poems are named by their stanzas (of fragments): 4, 4, 4, 2 verse lines is a sonnet.
   function kind(stanzas, form) {
