@@ -65,7 +65,7 @@ ${art ? `<image href="data:image/svg+xml;base64,${art}" x="${W - M - (tall ? 150
 
 module.exports = async function handler(req, res) {
   const poem = Verse.decode(String(req.query.c || ''));
-  if (!poem || poem.stanzas.flat().length > 14 || poem.stanzas.flat().some(id => !fragments[id])) return res.status(404).send('No such poem');
+  if (!poem || poem.stanzas.flat().length > 24 || poem.stanzas.flat().some(id => !fragments[id])) return res.status(404).send('No such poem');
   poem.topic = String(req.query.on || '').replace(/\s+/g, ' ').trim().slice(0, 60);
   await ready;
   const png = new Resvg(svg(poem, req.query.size === 'tall'), {font: {fontBuffers: fonts, loadSystemFonts: false, defaultFontFamily: 'Newsreader'}}).render().asPng();

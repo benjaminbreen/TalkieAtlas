@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const esc = t => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-let fragments = [], form = 'free', current = null, lastTopic = '', breath = 8;
+let fragments = [], live = [], form = 'free', long = false, current = null, lastTopic = '', breath = 8;
 
 const metrical = f => f.y ? f.y >= 8 && f.y <= 13 : f.t.split(' ').length >= 6 && f.t.split(' ').length <= 10;
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -11,6 +11,7 @@ const words = t => t.toLowerCase().match(/[a-z]+/g) || [];
 // Most persona replies answer "Who are you?"; more than one "I am…" line per poem flattens it.
 const firstPerson = t => /^(I|I’m|I'm|I’ve|I've|I’ll|I'll|I’d|I'd|My|Me|Myself)\b/.test(t);
 const SHAPES = {free: [[4, 4], [4, 3], [3, 3, 3]], blank: [[5, 5], [4, 6]]};
+const LONG = {free: [[4, 4, 4], [5, 4, 5], [4, 4, 4, 4], [3, 3, 3, 3, 3]], blank: [[5, 5, 5], [6, 6, 4]]};
 
 const length = t => t.split(' ').length;
 const {syl} = Verse;
@@ -52,9 +53,9 @@ function fits(f, lines) {
 }
 
 function arrange(candidates, first) {
-  const shape = shuffle(SHAPES[form] || SHAPES.free)[0], lines = [], size = shape.reduce((a, b) => a + b);
+  const shapes = long ? LONG : SHAPES, shape = shuffle(shapes[form] || shapes.free)[0], lines = [], size = shape.reduce((a, b) => a + b);
   breath = form === 'blank' ? 10 : 6 + Math.floor(Math.random() * 5);
-  const pool = fresh(shuffle(candidates));
+  const pool = fresh(weighed(candidates));
   if (first) lines.push(first);
   for (const f of pool) if (lines.length < size && fits(f, lines)) lines.push(f);
   // End on a finished sentence: move one there, or swap in an unused one.
@@ -73,6 +74,7 @@ function arrange(candidates, first) {
 
 // Rhyme schemes, a letter a line (x need not rhyme), with the syllables a line may have.
 const SCHEMES = [['ABAB CDCD EFEF GG', 8, 13], ['ABAB CDCD EFEF GG', 8, 13], ['xAxA xBxB xCxC', 5, 11], ['AA BB CC DD', 6, 12]];
+const LONG_SCHEMES = [['ABAB CDCD EFEF GG', 8, 13], ['xAxA xBxB xCxC xDxD xExE', 5, 11], ['xAxA xBxB xCxC xDxD xExE', 5, 11], ['AA BB CC DD EE FF GG', 6, 12]];
 // Last words rhyme from their last stressed vowel on (r, from the CMU dictionary), with different consonants before it:
 // night and light, not light and daylight.
 // A fourth item in r marks a weak rhyme, on a vowel without primary stress (tempo, highway); those are used only when
@@ -87,6 +89,10 @@ function remember(ids) {
   for (const id of ids) { seen.delete(id); seen.add(id); }
   try { sessionStorage.setItem('poems-seen', JSON.stringify([...seen].slice(-1500))); } catch {}
 }
+// A 5 of eight words or more is expected to read as well as the shortest 6s (human scores, rounds 3, 4 and 8); short 5s
+// and the 4s read worse, so they are drawn less often (a weighted shuffle), not never.
+const weight = f => f.s >= 7 ? 1 : f.s >= 6 ? 0.8 : f.s >= 5 ? (length(f.t) >= 8 ? 0.6 : 0.35) : 0.25;
+const weighed = a => a.map(f => [Math.random() ** (1 / weight(f)), f]).sort((x, y) => y[0] - x[0]).map(x => x[1]);
 const fresh = a => [...a.filter(f => !seen.has(f.id)), ...a.filter(f => seen.has(f.id))];
 
 // A fragment fills one line, or two lines of one stanza when it is long and breaks at a comma (Verse.halves): then it
@@ -94,10 +100,10 @@ const fresh = a => [...a.filter(f => !seen.has(f.id)), ...a.filter(f => seen.has
 // rhyme partner comes from further off only when the near ones have none.
 function rhymed(near, rest = []) {
   breath = 13;
-  for (const [scheme, lo, hi] of shuffle(SCHEMES)) {
+  for (const [scheme, lo, hi] of shuffle(long ? LONG_SCHEMES : SCHEMES)) {
     const units = [], key = scheme[0] === 'x' ? e => loose(e.r[0]) : e => e.r[0];
     for (const [tier, list] of [near.slice(0, 40), near.slice(40), rest].entries()) for (const f of list) {
-      if (!f.r || !(f.s >= 6 || f.s >= 5 && length(f.t) >= 8) || linking(f.t)) continue;
+      if (!f.r || linking(f.t)) continue;
       const h = Verse.halves(f, 'rhymed'), u = {f, tier};
       if (h) { if (h.parts.every(p => syl(p) >= lo && syl(p) <= hi)) u.ends = [{r: h.rhyme, u}, {r: f.r, u, end: true}]; }
       else if ((f.y || syl(f.t)) >= lo && (f.y || syl(f.t)) <= hi) u.ends = [{r: f.r, u, end: true}];
@@ -107,7 +113,7 @@ function rhymed(near, rest = []) {
     // as iambs (f.i, the share of syllables that fit), with enough chance mixed in that the lean is not a rule.
     const sonnet = scheme.length > 16, groups = new Map();
     const reorder = () => {
-      for (const u of units) u.k = u.tier * 100 + (seen.has(u.f.id) ? 10 : 0) + Math.random() * 1.5 - (sonnet ? (u.f.i ?? 0.6) * 2 : 0);
+      for (const u of units) u.k = u.tier * 100 + (seen.has(u.f.id) ? 10 : 0) + Math.random() * 1.5 + (1 - weight(u.f)) * 2 - (sonnet ? (u.f.i ?? 0.6) * 2 : 0);
       units.sort((a, b) => a.k - b.k);
       groups.clear();
       for (const e of units.flatMap(u => u.ends)) groups.set(key(e), [...groups.get(key(e)) || [], e]);
@@ -161,14 +167,13 @@ function rhymed(near, rest = []) {
   return arrange(near.length ? near : rest);
 }
 
-// A 5 of eight words or more is expected to read as well as the shortest 6s (human scores, rounds 3, 4 and 8).
-const pool = () => fragments.filter(f => (f.s >= 6 || f.s >= 5 && length(f.t) >= 8) && (form !== 'blank' || metrical(f)));
+const pool = () => live.filter(f => form !== 'blank' || metrical(f));
 
 // Without the API, a topic matches on shared words and tags.
 function byWords(topic) {
   const want = new Set(words(topic).filter(w => w.length > 2));
   const hits = f => words(f.t + ' ' + f.g.join(' ')).filter(w => want.has(w)).length;
-  return fragments.filter(f => form !== 'blank' || metrical(f)).map(f => [hits(f) + Math.random() * 0.5, f]).sort((a, b) => b[0] - a[0]).slice(0, 40).map(x => x[1]);
+  return live.filter(f => form !== 'blank' || metrical(f)).map(f => [hits(f) + Math.random() * 0.5, f]).sort((a, b) => b[0] - a[0]).slice(0, 40).map(x => x[1]);
 }
 
 // The widest verse line that fits the poem's box, so a phone never wraps a line a second time.
@@ -217,18 +222,18 @@ addEventListener('resize', () => { clearTimeout(draw.t); draw.t = setTimeout(() 
 
 async function write(topic) {
   lastTopic = topic;
-  if (!topic) return render(form === 'rhymed' ? rhymed([], fragments) : arrange(pool()));
+  if (!topic) return render(form === 'rhymed' ? rhymed([], live) : arrange(pool()));
   $('poem').innerHTML = '<p class="poem-status">Finding lines…</p>';
   $('tools').hidden = true;
   try {
     const res = await fetch('/api/nearest/', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({topic})});
     if (!res.ok) throw Error(res.status);
-    const near = (await res.json()).ids.map(id => fragments[id]).filter(f => f && (form !== 'blank' || metrical(f)));
-    if (form === 'rhymed') return render(rhymed(near, fragments.filter(f => !near.includes(f))), '', topic);
+    const near = (await res.json()).ids.map(id => fragments[id]).filter(f => f && !f.x && (form !== 'blank' || metrical(f)));
+    if (form === 'rhymed') return render(rhymed(near, live.filter(f => !near.includes(f))), '', topic);
     // The nearest good line opens the poem so it is plainly about the topic; the rest come from the closest 24.
     const first = near.slice(0, 12).find(f => f.s >= 6 && !linking(f.t)) || near[0];
-    render(arrange(near.slice(0, 24).filter(f => f !== first), first), '', topic);
-  } catch { render(form === 'rhymed' ? rhymed(byWords(topic), fragments) : arrange(byWords(topic)), 'Matched on words only: the topic search is unavailable.', topic); }
+    render(arrange(near.slice(0, long ? 40 : 24).filter(f => f !== first), first), '', topic);
+  } catch { render(form === 'rhymed' ? rhymed(byWords(topic), live) : arrange(byWords(topic)), 'Matched on words only: the topic search is unavailable.', topic); }
 }
 
 // On a phone the poem may be scrolled away when a new one arrives.
@@ -295,6 +300,9 @@ $('save-image').addEventListener('click', async () => {
   } catch { status('The card could not be made'); }
 });
 $('random').addEventListener('click', () => { $('topic').value = ''; write(''); });
+try { long = localStorage.getItem('poems-long') === '1'; } catch {}
+$('long').checked = long;
+$('long').addEventListener('change', () => { long = $('long').checked; try { localStorage.setItem('poems-long', long ? '1' : ''); } catch {} another(); });
 function setForm(name) {
   const b = document.querySelector(`[data-form="${name}"]`);
   if (!b) return;
@@ -312,6 +320,7 @@ $('copy-text').addEventListener('click', async () => {
 
 fetch('fragments.json').then(r => r.json()).then(data => {
   fragments = data;
+  live = data.filter(f => !f.x);
   const shared = new URLSearchParams(location.hash.slice(1));
   const stanzas = (shared.get('p') || '').split(';').map(s => s.split(',').filter(Boolean).map(Number).filter(id => fragments[id])).filter(s => s.length);
   setForm(shared.get('f'));

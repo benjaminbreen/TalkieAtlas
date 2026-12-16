@@ -8,7 +8,7 @@ const esc = t => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;',
 module.exports = function handler(req, res) {
   const code = String(req.query.c || '').replace(/\/$/, '');
   const poem = Verse.decode(code);
-  if (!poem || poem.stanzas.flat().length > 14 || poem.stanzas.flat().some(id => !fragments[id])) {
+  if (!poem || poem.stanzas.flat().length > 24 || poem.stanzas.flat().some(id => !fragments[id])) {
     res.statusCode = 302;
     res.setHeader('Location', '/poems/');
     return res.end();
